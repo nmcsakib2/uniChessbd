@@ -78,7 +78,7 @@ export default function App() {
     return () => { socket.off(); socket.disconnect(); setGame(null); };
   }, [user?._id]);
   return <>
-    <nav><b>♞<span> University Chess Bangladesh</span></b>{['Play', 'Leaderboard', 'Universities', ...(user ? ['Profile'] : [])].map(p => <button key={p} className={p === page ? 'on' : ''} onClick={() => setPage(p)}>{p}</button>)}<Install />{user?.avatar && <img className="navpic" src={user.avatar} alt="Your profile" title={user.username} referrerPolicy="no-referrer" onClick={() => setPage('Profile')} />}</nav>
+    <nav><b><img src="/unichess-logo-512.png" alt="" className="navlogo" /><span> University Chess Bangladesh</span></b>{['Play', 'Leaderboard', 'Universities', ...(user ? ['Profile'] : [])].map(p => <button key={p} className={p === page ? 'on' : ''} onClick={() => setPage(p)}>{p}</button>)}<Install />{user?.avatar && <img className="navpic" src={user.avatar} alt="Your profile" title={user.username} referrerPolicy="no-referrer" onClick={() => setPage('Profile')} />}</nav>
     {page === 'Play' && !game && <Floaters />}
     <main>
       {page === 'Play' && <>
