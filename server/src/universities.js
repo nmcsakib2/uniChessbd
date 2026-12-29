@@ -67,6 +67,7 @@ East West University|ewubd.edu
 American International University-Bangladesh|aiub.edu
 United International University|uiu.ac.bd
 Daffodil International University|diu.edu.bd
+Uttara University | uttara.ac.bd
 Ahsanullah University of Science and Technology|aust.edu`.split('\n').map(l => l.split('|'));
 
 export const detect = domain => list.find(([, d]) => d && (domain === d || domain.endsWith('.' + d)))?.[0];

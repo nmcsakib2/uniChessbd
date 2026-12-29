@@ -46,7 +46,7 @@ export function Footer() {
       <button className="on" onClick={send}>Send feedback</button> {note}</section>
     <div className="credit">
       <div><h3>♞ University Chess Bangladesh</h3><p>Play for your campus. No gambling, no cash prizes.</p></div>
-      <div><h3>{CREATOR.name}</h3><p>Creator · {CREATOR.about}</p>
+      <div><h3>{CREATOR.name}</h3><p>· {CREATOR.about}</p>
         <p className="social"><a href={CREATOR.facebook} target="_blank" rel="noreferrer">Facebook</a><a href={CREATOR.linkedin} target="_blank" rel="noreferrer">LinkedIn</a><a href={`mailto:${CREATOR.email}`}>Email</a></p></div>
     </div>
     <small>© {new Date().getFullYear()} University Chess Bangladesh</small>
