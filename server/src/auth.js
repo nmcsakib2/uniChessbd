@@ -6,6 +6,8 @@ import jwt from 'jsonwebtoken';
 import { User, Game, Feedback } from './models.js';
 import unis, { detect } from './universities.js';
 
+// universities come from the list; school and college names may be typed
+const allowed = n => unis.includes(n) || /^(?=.*\b(school|college)\b)(?!.*university)[a-z0-9 .,'&()-]{4,60}$/i.test(n);
 export const verify = t => { try { return jwt.verify(t, process.env.JWT_SECRET).id; } catch { return null; } };
 const opts = () => ({ httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', maxAge: 365 * 864e5 });
 const h = fn => (req, res) => fn(req, res).catch(e => { console.error(e); res.status(500).json({ error: 'Server error' }); });
@@ -16,7 +18,7 @@ api.post('/join', h(async (req, res) => {
   let u = await User.findById(verify(req.cookies.token));
   if (!u) {
     const university = String(req.body.university ?? ''), name = String(req.body.username ?? '').trim();
-    if (!unis.includes(university)) return res.status(400).json({ error: 'Choose your university from the list.' });
+    if (!allowed(university)) return res.status(400).json({ error: 'Choose your university from the list.' });
     const username = `${/^[\w ]{3,16}$/.test(name) ? name : 'Player'}#${Math.floor(1000 + Math.random() * 9000)}`;
     u = await User.create({ username, university });
   }
@@ -39,7 +41,7 @@ api.post('/google', h(async (req, res) => {
     u = await User.findById(verify(req.cookies.token));
     if (!u || u.googleId) {
       const university = known || String(req.body.university ?? '');
-      if (!unis.includes(university)) return res.json({ needUniversity: true });
+      if (!allowed(university)) return res.json({ needUniversity: true });
       const name = String(req.body.username ?? '').trim();
       u = new User({ username: `${/^[\w ]{3,16}$/.test(name) ? name : 'Player'}#${Math.floor(1000 + Math.random() * 9000)}`, university });
     }

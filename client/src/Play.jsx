@@ -20,6 +20,7 @@ export default function Play({ socket, game, user, clear }) {
   useEffect(() => { if (game?.over) sound(...(game.result === 'draw' ? [440, 440] : game.players[game.result]?.id === user._id ? [523, 659, 784, 1047] : [330, 262, 196])); else if (game?.ply) sound(game.bot ? 420 : 380); }, [game?.ply, game?.over]);
   useEffect(() => { const off = () => setSeeking(''); socket.on('disconnect', off); return () => { socket.off('disconnect', off); }; }, [socket]);
   useEffect(() => { if (game?.id) window.scrollTo(0, 0); }, [game?.id]);
+  const [sent, setSent] = useState(null);
   const received = useMemo(() => Date.now(), [game]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 100); return () => clearInterval(t); }, []);
   useEffect(() => { setPick(null); if (game) setSeeking(''); }, [game]);
@@ -29,13 +30,14 @@ export default function Play({ socket, game, user, clear }) {
     const bot = tc => { setSeeking(''); socket.emit('cancel'); socket.emit('bot', { tc, level }); };
     const seek = (tc, only = human) => { setSeeking(tc); socket.emit('seek', { tc, human: only }); };
     return <section className="card"><h2>Play for {user.university}</h2>
-      <div className="modes">{[['1+0', '⚡', 'Bullet'], ['3+0', '🔥', 'Blitz'], ['10+0', '⏳', 'Rapid']].map(([tc, icon, name]) =>
+      <p className="note">Moves can be slow on our free server, so we added new time controls with extra seconds for every move.</p>
+      <div className="modes">{[['1+1', '⚡', 'Bullet'], ['3+2', '🔥', 'Blitz'], ['10+2', '⏳', 'Rapid'], ['10+5', '⏳', 'Rapid']].map(([tc, icon, name]) =>
         <button key={tc} className={tc === seeking ? 'mode on' : 'mode'} onClick={() => seek(tc)}><i>{icon}</i><b>{tc}</b><small>{name}</small></button>)}</div>
       <label className="toggle"><input type="checkbox" checked={human} onChange={e => { setHuman(e.target.checked); if (seeking) seek(seeking, e.target.checked); }} /> Humans only</label>
       {seeking && <div className="seek" role="status"><span className="spinner" /> Looking for a human… {!human && 'A bot joins after 15 seconds.'}<br /><button onClick={() => { setSeeking(''); socket.emit('cancel'); }}>Cancel</button></div>}
       <h3>Play a bot</h3><p>Win: Easy +1, Medium +2, Hard +3. Loss: −1. First 10 bot games a day count.</p>
       {['easy', 'medium', 'hard'].map(l => <button key={l} className={l === level ? 'on' : ''} onClick={() => setLevel(l)}>{l}</button>)}
-      <button className="go" onClick={() => bot(seeking || '3+0')}>Play {level} bot</button>
+      <button className="go" onClick={() => bot(seeking || '3+2')}>Play {level} bot</button>
     </section>;
   }
 
@@ -50,8 +52,10 @@ export default function Play({ socket, game, user, clear }) {
   const chess = new Chess(game.fen), mineNow = !game.over && game.turn === me;
   const pre = game.pre || [], ghost = new Chess(game.fen);
   pre.forEach(({ from, to }) => { const piece = ghost.remove(from); if (piece) ghost.put(piece, to); });
+  // show my own move at once, without waiting for the server
+  if (sent && sent.fen === game.fen) try { ghost.move(sent); } catch { /* illegal: keep the board */ }
   const targets = pick && mineNow ? chess.moves({ square: pick, verbose: true }).map(m => m.to) : [];
-  const move = (from, to, promotion = 'q') => { setPick(null); socket.emit(mineNow ? 'move' : 'premove', { from, to, promotion }); };
+  const move = (from, to, promotion = 'q') => { setPick(null); if (mineNow) setSent({ from, to, promotion, fen: game.fen }); socket.emit(mineNow ? 'move' : 'premove', { from, to, promotion }); };
   const drop = (from, to, piece) => { if (game.over || piece[0] !== me || from === to) return false; move(from, to, piece[1].toLowerCase()); return true; };
   const click = sq => {
     if (game.over) return;
@@ -80,10 +84,9 @@ export default function Play({ socket, game, user, clear }) {
     {pre.length > 0 && <button onClick={() => socket.emit('premove', null)}>Cancel {pre.length} premove(s)</button>}
     <p className="info">{game.over ? 'Game over' : mineNow ? 'Your move' : 'Opponent is thinking'}{chess.inCheck() && !game.over && ', check!'}. Material {material > 0 ? '+' : ''}{material}</p>
     {moves.length > 0 && <ol className="moves">{moves.filter((_, i) => i % 2 === 0).map((m, i) => <li key={i}>{i + 1}. {m} {moves[2 * i + 1]}</li>)}</ol>}
-    {!game.over && game.offer && game.offer !== me && <div className="overlay"><div className="popup" role="dialog" aria-label="Draw offer">
-      <div className="emoji">🤝</div><h2>Draw offered</h2><p>{game.players[game.offer].username} offers a draw. Your clock is still running.</p>
-      <button className="on" onClick={() => act('draw')}>Accept</button><button onClick={() => act('decline')}>Decline</button>
-    </div></div>}
+    {!game.over && game.offer && <div className="toast" role="status">
+      {game.offer === me ? '🤝 Draw offer sent' : <><span>🤝 <b>{game.players[game.offer].username}</b> offered a draw</span><button className="on" onClick={() => act('draw')}>Accept</button><button onClick={() => act('decline')}>Decline</button></>}
+    </div>}
     {game.over && hidden !== game.id && <div className="overlay"><div className={'popup' + (game.result === me ? ' win' : '')} role="dialog" aria-label={title}>
       <div className="emoji">{icon}</div><h2>{title}</h2><p>by {game.reason}</p>
       {reward && <p><b>{reward.points > 0 ? '+' : ''}{reward.points}</b> points for {user.university}<br />Rating {reward.delta >= 0 ? '+' : ''}{reward.delta}</p>}

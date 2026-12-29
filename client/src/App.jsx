@@ -4,12 +4,18 @@ import Play, { Badge } from './Play.jsx';
 import { Stats, Footer, Install } from './Extras.jsx';
 import Floaters from './Floaters.jsx';
 
-const socket = io({ autoConnect: false, addTrailingSlash: false, transports: ['polling'] });
+const socket = io({ autoConnect: false });
 const call = async (url, body) => {
   const r = await fetch('/api' + url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || 'Request failed. Try again shortly.');
   return data;
+};
+
+const kindOf = n => /university/i.test(n) ? 'University' : /college/i.test(n) ? 'College' : /school/i.test(n) ? 'School' : 'University';
+const others = {
+  College: ['Notre Dame College', 'Dhaka College', 'Holy Cross College', 'Viqarunnisa Noon School and College', 'Rajuk Uttara Model College', 'Adamjee Cantonment College', 'Chittagong College', 'Rajshahi College'],
+  School: ['Ideal School and College', 'Motijheel Government Boys High School', 'St. Joseph Higher Secondary School', 'Rajshahi Collegiate School', 'Chittagong Collegiate School', 'Mymensingh Zilla School', 'Bindubashini Government Boys High School']
 };
 
 function Board({ full }) {
@@ -26,7 +32,10 @@ function Board({ full }) {
   return <section>
     <h2>University ranking</h2>
     {['all', 'week'].map(p => <button key={p} className={p === period ? 'on' : ''} onClick={() => setPeriod(p)}>{p === 'all' ? 'All time' : 'Last 7 days'}</button>)}
-    {!d ? <p>Loading…</p> : !d.unis.length ? <p>No games yet. Play one to put your university on the board.</p> : table(d.unis, true)}
+    {!d ? <p>Loading…</p> : ['University', 'College', 'School'].map(k => {
+      const rows = d.unis.filter(r => kindOf(r._id) === k);
+      return <div key={k}>{k !== 'University' && <h2>{k} ranking</h2>}{rows.length ? table(rows, true) : <p>No {k.toLowerCase()} games yet. Be the first.</p>}</div>;
+    })}
     {full && d && <><h2>Top players{uni && `: ${uni}`}</h2>{uni && <button onClick={() => setUni('')}>Show all universities</button>}{table(d.players)}</>}
   </section>;
 }
@@ -48,19 +57,25 @@ function Google({ clientId, onNeed }) {
 }
 
 function Join({ unis, done, clientId }) {
-  const [cred, setCred] = useState('');
+  const [cred, setCred] = useState(''), [kind, setKind] = useState('University');
   const [q, setQ] = useState(''), [uni, setUni] = useState(''), [name, setName] = useState(''), [err, setErr] = useState('');
-  const shown = q ? unis.filter(u => u.toLowerCase().includes(q.toLowerCase())).slice(0, 8) : popular;
+  const all = kind === 'University' ? unis : others[kind];
+  const found = all.filter(u => u.toLowerCase().includes(q.toLowerCase()));
+  const typed = q.trim();
+  const shown = q ? found.slice(0, 8) : kind === 'University' ? popular : all;
+  if (kind !== 'University' && typed.length >= 4 && kindOf(typed) === kind && !found.includes(typed)) shown.push(typed);
   const submit = e => { e.preventDefault(); (cred ? call('/google', { credential: cred, university: uni, username: name }).then(() => location.reload()) : call('/join', { university: uni, username: name }).then(done)).catch(x => setErr(x.message)); };
   return <form className="join" onSubmit={submit}>
-    <h2>Pick your university</h2>
+    <h2>Where do you study?</h2>
+    {['University', 'College', 'School'].map(k => <button type="button" key={k} className={k === kind ? 'on' : ''} onClick={() => { setKind(k); setQ(''); setUni(''); }}>{k} student</button>)}
+    {kind !== 'University' && <p>Not listed? Type the full name, including “{kind}”.</p>}
     {clientId && !cred && <Google clientId={clientId} onNeed={setCred} />}
     {cred && <p role="status">We couldn’t tell your university from that email. Choose it below.</p>}
-    <input aria-label="Search universities" placeholder="Search universities" value={q} onChange={e => setQ(e.target.value)} />
+    <input aria-label="Search" placeholder={`Search ${kind.toLowerCase()} name`} value={q} onChange={e => setQ(e.target.value)} />
     <div className="picks">{shown.map(u => <button type="button" key={u} className={u === uni ? 'on' : ''} onClick={() => setUni(u)}><Badge name={u} /> {u}</button>)}</div>
     <label>Player name (optional)<input maxLength={16} value={name} onChange={e => setName(e.target.value)} /></label>
     {err && <p role="alert">{err}</p>}
-    <button className="on big" disabled={!uni}>{uni ? `Play for ${uni}` : 'Choose a university to play'}</button>
+    <button className="on big" disabled={!uni}>{uni ? `Play for ${uni}` : 'Choose where you study to play'}</button>
     <p>No sign-up. This browser remembers you, and your university stays fixed.</p>
   </form>;
 }
@@ -78,7 +93,7 @@ export default function App() {
     return () => { socket.off(); socket.disconnect(); setGame(null); };
   }, [user?._id]);
   return <>
-    <nav><b><img src="/unichess-logo-512.png" alt="" className="navlogo" /><span> University Chess Bangladesh</span></b>{['Play', 'Leaderboard', 'Universities', ...(user ? ['Profile'] : [])].map(p => <button key={p} className={p === page ? 'on' : ''} onClick={() => setPage(p)}>{p}</button>)}<Install />{user?.avatar && <img className="navpic" src={user.avatar} alt="Your profile" title={user.username} referrerPolicy="no-referrer" onClick={() => setPage('Profile')} />}</nav>
+    <nav><b>♞<span> University Chess Bangladesh</span></b>{['Play', 'Leaderboard', 'Universities', ...(user ? ['Profile'] : [])].map(p => <button key={p} className={p === page ? 'on' : ''} onClick={() => setPage(p)}>{p}</button>)}<Install />{user?.avatar && <img className="navpic" src={user.avatar} alt="Your profile" title={user.username} referrerPolicy="no-referrer" onClick={() => setPage('Profile')} />}</nav>
     {page === 'Play' && !game && <Floaters />}
     <main>
       {page === 'Play' && <>

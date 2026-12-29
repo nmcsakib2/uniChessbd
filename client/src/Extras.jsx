@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
+import CREATOR from './creator.js';
 
-// EDIT YOUR DETAILS HERE
-const CREATOR = { name: 'Sakib', about: 'Your department and university', email: 'you@example.com', link: 'https://github.com/your-username' };
 
 let prompt;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; });
@@ -45,6 +44,11 @@ export function Footer() {
       <textarea aria-label="Your feedback" placeholder="What should we improve?" maxLength={1000} value={message} onChange={e => setMessage(e.target.value)} />
       <input aria-label="Contact (optional)" placeholder="Email or phone (optional)" value={contact} onChange={e => setContact(e.target.value)} />
       <button className="on" onClick={send}>Send feedback</button> {note}</section>
-    <p>Created by <b>{CREATOR.name}</b>, {CREATOR.about}<br /><a href={`mailto:${CREATOR.email}`}>{CREATOR.email}</a> · <a href={CREATOR.link} target="_blank" rel="noreferrer">Profile</a></p>
+    <div className="credit">
+      <div><h3>♞ University Chess Bangladesh</h3><p>Play for your campus. No gambling, no cash prizes.</p></div>
+      <div><h3>{CREATOR.name}</h3><p>Creator · {CREATOR.about}</p>
+        <p className="social"><a href={CREATOR.facebook} target="_blank" rel="noreferrer">Facebook</a><a href={CREATOR.linkedin} target="_blank" rel="noreferrer">LinkedIn</a><a href={`mailto:${CREATOR.email}`}>Email</a></p></div>
+    </div>
+    <small>© {new Date().getFullYear()} University Chess Bangladesh</small>
   </footer>;
 }

@@ -2,7 +2,7 @@ import { Chess } from 'chess.js';
 import { randomUUID } from 'crypto';
 import { User, Game } from './models.js';
 
-const TC = { '1+0': 'bullet', '3+0': 'blitz', '10+0': 'rapid' };
+const TC = { '1+1': 'bullet', '3+2': 'blitz', '10+2': 'rapid', '10+5': 'rapid' };
 const queue = new Map(), games = new Map(), busy = new Map();
 let io;
 export const online = () => io ? new Set([...io.sockets.sockets.values()].map(s => s.data.id)).size : 0;
@@ -64,12 +64,6 @@ function start(w, b, tc, bot) {
   games.set(g.id, g);
   [w, b].filter(p => p.id !== 'bot').forEach(p => { queue.delete(p.id); busy.set(p.id, g.id); });
   arm(g); send(g);
-  const next = g.pre[g.chess.turn()].shift(); // server-side premove
-  if (next) {
-    const turn = g.chess.turn();
-    if (g.chess.moves({ verbose: true }).some(v => v.from === next.from && v.to === next.to)) return apply(g, turn, { ...next, promotion: 'q' });
-    g.pre[turn] = []; send(g);
-  }
   think(g);
 }
 const pair = (a, b, tc, bot) => Math.random() < 0.5 ? start(a, b, tc, bot) : start(b, a, tc, bot);
@@ -127,7 +121,14 @@ function apply(g, c, m) {
   if (x.isCheckmate()) return end(g, c, 'checkmate');
   const draw = x.isStalemate() ? 'stalemate' : x.isInsufficientMaterial() ? 'insufficient material' : x.isThreefoldRepetition() ? 'repetition' : x.isDraw() ? '50-move rule' : null;
   if (draw) return end(g, 'draw', draw);
-  arm(g); send(g); think(g);
+  arm(g); send(g);
+  const next = g.pre[g.chess.turn()].shift(); // server-side premove
+  if (next) {
+    const turn = g.chess.turn();
+    if (g.chess.moves({ verbose: true }).some(v => v.from === next.from && v.to === next.to)) return apply(g, turn, { ...next, promotion: 'q' });
+    g.pre[turn] = []; send(g);
+  }
+  think(g);
 }
 function match() {
   const list = [...queue.values()];

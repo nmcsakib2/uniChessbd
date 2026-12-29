@@ -50,4 +50,7 @@ body:has(.game) nav{position:static}body:has(.game) main{padding:8px}
 section.game{width:100%;min-width:0;max-width:min(560px,calc(100vh - 220px));max-width:min(560px,calc(100dvh - 220px));touch-action:manipulation}
 @media(max-height:560px){section.game{max-width:340px}}
 .game .bar{padding:5px 0;min-width:0}.game .bar>div{min-width:0}.game .bar small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.game time{font-size:24px}
-.navlogo{width:30px;height:30px;border-radius:8px;vertical-align:-8px;margin-right:8px}
+.toast{position:fixed;z-index:25;top:12px;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;width:max-content;max-width:94vw;padding:10px 16px;background:var(--panel);border:2px solid var(--gold);border-radius:18px;box-shadow:0 10px 30px #000a}
+.credit{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:20px;text-align:left;border-top:1px solid var(--line);padding:20px 0}.credit h3{margin:0;color:var(--gold)}
+.social{display:flex;flex-wrap:wrap;gap:8px}.social a{text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:6px 14px}.social a:hover{border-color:var(--gold)}
+.note{font-size:14px;color:var(--gold)}
