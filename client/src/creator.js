@@ -1,3 +1,3 @@
 // EDIT YOUR DETAILS HERE. Future updates won't replace this file unless stated.
-export default { name: 'Sakib', about: 'Your department and university', email: 'you@example.com',
-  facebook: 'https://facebook.com/your-username', linkedin: 'https://linkedin.com/in/your-username' };
+export default { name: 'Sakib', about: 'Department of Statistics | Mawlana Bhashani Science & Technology University', email: 'nmcsakib.1@gmail.com',
+  facebook: 'https://facebook.com/nmcsakib.2', linkedin: 'https://linkedin.com/in/nmc-sakib' };
