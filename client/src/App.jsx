@@ -2,9 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import Play, { Badge } from './Play.jsx';
 import { Stats, Footer, Install } from './Extras.jsx';
+import Tournaments from './Tournaments.jsx';
+import Admin from './Admin.jsx';
 import Floaters from './Floaters.jsx';
 
-const socket = io({ autoConnect: false, addTrailingSlash: false, transports: ['polling'] });
+// Vercel only forwards polling; Render uses a faster WebSocket
+const socket = io({ ...(location.hostname.endsWith('vercel.app') && { addTrailingSlash: false, transports: ['polling'] }), autoConnect: false });
 const call = async (url, body) => {
   const r = await fetch('/api' + url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const data = await r.json().catch(() => ({}));
@@ -12,8 +15,10 @@ const call = async (url, body) => {
   return data;
 };
 
-const kindOf = n => /university/i.test(n) ? 'University' : /college/i.test(n) ? 'College' : /school/i.test(n) ? 'School' : 'University';
+const kindOf = n => /university/i.test(n) ? 'University' : /polytechnic/i.test(n) ? 'Polytechnic' : /medical college/i.test(n) ? 'Medical College' : /college/i.test(n) ? 'College' : /school/i.test(n) ? 'School' : 'University';
 const others = {
+  'Medical College': ['Dhaka Medical College', 'Sir Salimullah Medical College', 'Shaheed Suhrawardy Medical College', 'Chittagong Medical College', 'Rajshahi Medical College', 'Mymensingh Medical College', 'Sher-e-Bangla Medical College', 'Rangpur Medical College'],
+  Polytechnic: ['Dhaka Polytechnic Institute', 'Chittagong Polytechnic Institute', 'Rajshahi Polytechnic Institute', 'Khulna Polytechnic Institute', 'Tangail Polytechnic Institute', 'Mymensingh Polytechnic Institute', 'Bogura Polytechnic Institute', 'Barishal Polytechnic Institute'],
   College: ['Notre Dame College', 'Dhaka College', 'Holy Cross College', 'Viqarunnisa Noon School and College', 'Rajuk Uttara Model College', 'Adamjee Cantonment College', 'Chittagong College', 'Rajshahi College'],
   School: ['Ideal School and College', 'Motijheel Government Boys High School', 'St. Joseph Higher Secondary School', 'Rajshahi Collegiate School', 'Chittagong Collegiate School', 'Mymensingh Zilla School', 'Bindubashini Government Boys High School']
 };
@@ -32,7 +37,7 @@ function Board({ full }) {
   return <section>
     <h2>University ranking</h2>
     {['all', 'week'].map(p => <button key={p} className={p === period ? 'on' : ''} onClick={() => setPeriod(p)}>{p === 'all' ? 'All time' : 'Last 7 days'}</button>)}
-    {!d ? <p>Loading…</p> : ['University', 'College', 'School'].map(k => {
+    {!d ? <p>Loading…</p> : ['University', 'College', 'Medical College', 'Polytechnic', 'School'].map(k => {
       const rows = d.unis.filter(r => kindOf(r._id) === k);
       return <div key={k}>{k !== 'University' && <h2>{k} ranking</h2>}{rows.length ? table(rows, true) : <p>No {k.toLowerCase()} games yet. Be the first.</p>}</div>;
     })}
@@ -67,7 +72,7 @@ function Join({ unis, done, clientId }) {
   const submit = e => { e.preventDefault(); (cred ? call('/google', { credential: cred, university: uni, username: name }).then(() => location.reload()) : call('/join', { university: uni, username: name }).then(done)).catch(x => setErr(x.message)); };
   return <form className="join" onSubmit={submit}>
     <h2>Where do you study?</h2>
-    {['University', 'College', 'School'].map(k => <button type="button" key={k} className={k === kind ? 'on' : ''} onClick={() => { setKind(k); setQ(''); setUni(''); }}>{k} student</button>)}
+    {['University', 'College', 'Medical College', 'Polytechnic', 'School'].map(k => <button type="button" key={k} className={k === kind ? 'on' : ''} onClick={() => { setKind(k); setQ(''); setUni(''); }}>{k} student</button>)}
     {kind !== 'University' && <p>Not listed? Type the full name, including “{kind}”.</p>}
     {clientId && !cred && <Google clientId={clientId} onNeed={setCred} />}
     {cred && <p role="status">We couldn’t tell your university from that email. Choose it below.</p>}
@@ -89,11 +94,14 @@ export default function App() {
     socket.on('game', g => { setGame(g); if (!g.over) setPage('Play'); });
     socket.on('board', refresh);
     socket.on('nogame', () => setGame(g => (g?.over ? g : null)));
+    const code = new URLSearchParams(location.search).get('c');
+    if (code) socket.once('connect', () => { socket.emit('accept', code); history.replaceState(null, '', '/'); });
+    socket.on('notice', m => window.alert(m));
     socket.connect();
     return () => { socket.off(); socket.disconnect(); setGame(null); };
   }, [user?._id]);
   return <>
-    <nav><b>♞<span> University Chess Bangladesh</span></b>{['Play', 'Leaderboard', 'Universities', ...(user ? ['Profile'] : [])].map(p => <button key={p} className={p === page ? 'on' : ''} onClick={() => setPage(p)}>{p}</button>)}<Install />{user?.avatar && <img className="navpic" src={user.avatar} alt="Your profile" title={user.username} referrerPolicy="no-referrer" onClick={() => setPage('Profile')} />}</nav>
+    <nav><b>♞<span> University Chess Bangladesh</span></b>{['Play', 'Leaderboard', 'Universities', 'Tournaments', ...(user ? ['Profile'] : []), ...(user?.email === 'st25013@mbstu.ac.bd' ? ['Analytics'] : [])].map(p => <button key={p} className={p === page ? 'on' : ''} onClick={() => setPage(p)}>{p}</button>)}<Install />{user?.avatar && <img className="navpic" src={user.avatar} alt="Your profile" title={user.username} referrerPolicy="no-referrer" onClick={() => setPage('Profile')} />}</nav>
     {page === 'Play' && !game && <Floaters />}
     <main>
       {page === 'Play' && <>
@@ -106,6 +114,8 @@ export default function App() {
       </>}
       {page === 'Leaderboard' && <Board full />}
       {page === 'Universities' && <section><h2>Universities</h2>{unis.map(u => <p key={u}><Badge name={u} /> {u}</p>)}</section>}
+      {page === 'Tournaments' && <Tournaments user={user} socket={socket} call={call} />}
+      {page === 'Analytics' && <Admin call={call} />}
       {page === 'Profile' && user && <section>
         <h2><Badge name={user.username} /> {user.username}</h2>
         {user.avatar && <img className="avatar" src={user.avatar} alt="" referrerPolicy="no-referrer" />}<p>{user.university}</p>

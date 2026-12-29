@@ -21,6 +21,8 @@ export default function Play({ socket, game, user, clear }) {
   useEffect(() => { const off = () => setSeeking(''); socket.on('disconnect', off); return () => { socket.off('disconnect', off); }; }, [socket]);
   useEffect(() => { if (game?.id) window.scrollTo(0, 0); }, [game?.id]);
   const [sent, setSent] = useState(null);
+  const [link, setLink] = useState('');
+  useEffect(() => { const got = code => setLink(`${location.origin}/?c=${code}`); socket.on('invite', got); return () => { socket.off('invite', got); }; }, [socket]);
   const received = useMemo(() => Date.now(), [game]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 100); return () => clearInterval(t); }, []);
   useEffect(() => { setPick(null); if (game) setSeeking(''); }, [game]);
@@ -35,6 +37,9 @@ export default function Play({ socket, game, user, clear }) {
         <button key={tc} className={tc === seeking ? 'mode on' : 'mode'} onClick={() => seek(tc)}><i>{icon}</i><b>{tc}</b><small>{name}</small></button>)}</div>
       <label className="toggle"><input type="checkbox" checked={human} onChange={e => { setHuman(e.target.checked); if (seeking) seek(seeking, e.target.checked); }} /> Humans only</label>
       {seeking && <div className="seek" role="status"><span className="spinner" /> Looking for a human… {!human && 'A bot joins after 15 seconds.'}<br /><button onClick={() => { setSeeking(''); socket.emit('cancel'); }}>Cancel</button></div>}
+      <h3>Challenge a friend</h3>
+      <button className="go" onClick={() => { setSeeking(''); socket.emit('invite', seeking || '3+2'); }}>Create invite link ({seeking || '3+2'})</button>
+      {link && <p className="seek">{link}<br /><button onClick={() => (navigator.share ? navigator.share({ url: link }) : navigator.clipboard.writeText(link)).catch(() => {})}>Share or copy</button> Stay on this site until your friend joins.</p>}
       <h3>Play a bot</h3><p>Win: Easy +1, Medium +2, Hard +3. Loss: −1. First 10 bot games a day count.</p>
       {['easy', 'medium', 'hard'].map(l => <button key={l} className={l === level ? 'on' : ''} onClick={() => setLevel(l)}>{l}</button>)}
       <button className="go" onClick={() => bot(seeking || '3+2')}>Play {level} bot</button>

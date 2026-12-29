@@ -1,10 +1,11 @@
 import { Chess } from 'chess.js';
 import { randomUUID } from 'crypto';
-import { User, Game } from './models.js';
+import { User, Game, Tournament } from './models.js';
 
 const TC = { '1+1': 'bullet', '3+2': 'blitz', '10+2': 'rapid', '10+5': 'rapid' };
 const queue = new Map(), games = new Map(), busy = new Map();
 let io;
+const invites = new Map();
 export const online = () => io ? new Set([...io.sockets.sockets.values()].map(s => s.data.id)).size : 0;
 
 function clocks(g) {
@@ -54,6 +55,8 @@ async function end(g, winner, reason) {
       await User.updateOne({ _id: me.id }, { $inc: { [`ratings.${cat}`]: delta, [`stats.${score === 1 ? 'w' : score ? 'd' : 'l'}`]: 1 } });
     }
     await Game.create({ players: [w.id, b.id], tc: g.tc, pgn: g.chess.pgn(), reason, sides });
+    if (g.tid && (g.chess.history().length >= 20 || reason === 'checkmate'))
+      for (const s of sides) await Tournament.updateOne({ _id: g.tid, 'players.user': s.user }, { $inc: { 'players.$.score': s.score * 2, 'players.$.games': 1 } });
     io.emit('board');
   } catch (e) { console.error('save failed', e); }
 }
@@ -65,6 +68,7 @@ function start(w, b, tc, bot) {
   [w, b].filter(p => p.id !== 'bot').forEach(p => { queue.delete(p.id); busy.set(p.id, g.id); });
   arm(g); send(g);
   think(g);
+  return g;
 }
 const pair = (a, b, tc, bot) => Math.random() < 0.5 ? start(a, b, tc, bot) : start(b, a, tc, bot);
 function startBot(p, tc, level) {
@@ -136,9 +140,9 @@ function match() {
   for (const a of list) {
     if (!queue.has(a.p.id)) continue;
     const gap = x => Math.abs(x.p.rating - a.p.rating);
-    const b = list.filter(x => x !== a && queue.has(x.p.id) && x.tc === a.tc && gap(x) <= Math.max(range(a), range(x)))
+    const b = list.filter(x => x !== a && queue.has(x.p.id) && x.tc === a.tc && x.tid === a.tid && (a.tid || gap(x) <= Math.max(range(a), range(x))))
       .sort((x, y) => (x.p.uni === a.p.uni) - (y.p.uni === a.p.uni) || gap(x) - gap(y))[0];
-    if (b) pair(a.p, b.p, a.tc);
+    if (b) pair(a.p, b.p, a.tc).tid = a.tid;
     else if (!a.human && Date.now() - a.since > 15000) startBot(a.p, a.tc, 'medium');
   }
 }
@@ -152,12 +156,41 @@ export function attach(server) {
     const mine = () => games.get(busy.get(id));
     if (mine()) socket.emit('game', view(mine())); // reconnect
     else socket.emit('nogame');
+    const player = async tc => {
+      const u = await User.findById(id);
+      return u && { id, username: u.username, uni: u.university, rating: u.ratings[TC[tc]] };
+    };
     socket.on('seek', async o => {
-      const tc = o?.tc;
       try {
+        let tc = o?.tc, t;
+        if (o?.tid) {
+          t = await Tournament.findById(o.tid);
+          if (!t?.endsAt || t.endsAt < new Date() || !t.players.some(p => p.user === id)) return;
+          tc = t.tc;
+        }
         if (!Object.hasOwn(TC, tc) || mine()) return;
-        const u = await User.findById(id);
-        if (u && !mine() && socket.connected) queue.set(id, { tc, human: !!o.human, since: Date.now(), p: { id, username: u.username, uni: u.university, rating: u.ratings[TC[tc]] } });
+        const p = await player(tc);
+        if (p && !mine() && socket.connected) queue.set(id, { tc, tid: t?.id, human: !!(o.human || t), since: Date.now(), p });
+      } catch (e) { console.error(e); }
+    });
+    // challenge links: the game starts as soon as the friend opens the link
+    socket.on('invite', tc => {
+      if (!Object.hasOwn(TC, tc) || mine()) return;
+      queue.delete(id);
+      for (const [code, v] of invites) if (v.host === id || Date.now() - v.at > 900000) invites.delete(code);
+      const code = randomUUID().slice(0, 8);
+      invites.set(code, { host: id, tc, at: Date.now() });
+      socket.emit('invite', code);
+    });
+    socket.on('accept', async code => {
+      try {
+        const v = invites.get(code);
+        if (!v || Date.now() - v.at > 900000) return socket.emit('notice', 'This challenge link has expired.');
+        if (v.host === id) return socket.emit('notice', 'This is your own link. Send it to a friend.');
+        const [a, b] = await Promise.all([User.findById(v.host), player(v.tc)]);
+        if (!a || !b || mine() || busy.has(v.host) || !io.sockets.adapter.rooms.has(v.host) || !invites.delete(code))
+          return socket.emit('notice', 'Your friend is not available right now. Ask them to stay on the site.');
+        pair({ id: v.host, username: a.username, uni: a.university, rating: a.ratings[TC[v.tc]] }, b, v.tc);
       } catch (e) { console.error(e); }
     });
     socket.on('cancel', () => queue.delete(id));
