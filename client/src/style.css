@@ -50,3 +50,4 @@ body:has(.game) nav{position:static}body:has(.game) main{padding:8px}
 section.game{width:100%;min-width:0;max-width:min(560px,calc(100vh - 220px));max-width:min(560px,calc(100dvh - 220px));touch-action:manipulation}
 @media(max-height:560px){section.game{max-width:340px}}
 .game .bar{padding:5px 0;min-width:0}.game .bar>div{min-width:0}.game .bar small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.game time{font-size:24px}
+.navlogo{width:30px;height:30px;border-radius:8px;vertical-align:-8px;margin-right:8px}
