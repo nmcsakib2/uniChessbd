@@ -150,6 +150,7 @@ export function attach(server) {
     socket.join(id);
     const mine = () => games.get(busy.get(id));
     if (mine()) socket.emit('game', view(mine())); // reconnect
+    else socket.emit('nogame');
     socket.on('seek', async o => {
       const tc = o?.tc;
       try {
@@ -174,7 +175,8 @@ export function attach(server) {
       const g = mine(); if (!g) return;
       const c = g.players.w.id === id ? 'w' : 'b';
       if (!m) g.pre[c] = [];
-      else if (g.chess.turn() !== c && g.pre[c].length < 3) g.pre[c].push({ from: String(m.from), to: String(m.to) });
+      else if (g.chess.turn() === c) return apply(g, c, { from: m.from, to: m.to, promotion: 'q' }); // arrived just after the opponent moved
+      else if (g.pre[c].length < 3) g.pre[c].push({ from: String(m.from), to: String(m.to) });
       send(g);
     });
     socket.on('action', type => {
@@ -182,6 +184,7 @@ export function attach(server) {
       const c = g.players.w.id === id ? 'w' : 'b';
       if (type === 'resign') end(g, c === 'w' ? 'b' : 'w', 'resignation');
       else if (type === 'abort' && g.chess.history().length < 2) end(g, null, 'aborted');
+      else if (type === 'decline' && g.offer && g.offer !== c) { g.offer = null; send(g); }
       else if (type === 'draw' && !g.bot) {
         if (g.offer && g.offer !== c) end(g, 'draw', 'agreement');
         else { g.offer = c; send(g); }

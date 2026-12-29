@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Badge } from './Play.jsx';
 
 const items = [['University of Dhaka', 4, 16, 40], ['BUET', 88, 14, 70], ['Mawlana Bhashani Science and Technology University', 8, 48, 90], ['University of Rajshahi', 92, 40, 30],
-  ['Jahangirnagar University', 3, 76, 60], ['University of Chittagong', 85, 70, 100], ['Shahjalal University of Science and Technology', 16, 90, 30], ['Khulna University', 76, 90, 55]];
+  ['BRAC University', 3, 76, 60], ['University of Chittagong', 85, 70, 100], ['Shahjalal University of Science and Technology', 16, 90, 30], ['National University', 76, 90, 55]];
 
 export default function Floaters() {
   const box = useRef();

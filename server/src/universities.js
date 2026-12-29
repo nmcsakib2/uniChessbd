@@ -3,6 +3,7 @@ const list = `University of Dhaka|du.ac.bd
 University of Rajshahi|ru.ac.bd
 Bangladesh Agricultural University|bau.edu.bd
 BUET|buet.ac.bd
+BRAC University|bracu.ac.bd
 University of Chittagong|cu.ac.bd
 Jahangirnagar University|juniv.edu
 Islamic University|iu.ac.bd
@@ -61,7 +62,6 @@ Lakshmipur Science and Technology University|
 Narayanganj Science and Technology University|
 Shariatpur Agricultural University|
 North South University|northsouth.edu
-BRAC University|bracu.ac.bd
 Independent University, Bangladesh|iub.edu.bd
 East West University|ewubd.edu
 American International University-Bangladesh|aiub.edu

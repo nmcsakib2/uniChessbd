@@ -44,3 +44,9 @@ label.toggle{display:flex;justify-content:center;align-items:center;gap:12px;mar
 label.toggle:has(:checked){border-color:var(--gold);background:#ffb62722;box-shadow:0 0 24px #ffb62788}
 .toggle input{appearance:none;display:block;flex:none;width:56px;height:30px;margin:0;padding:0;border-radius:999px;cursor:pointer;background:radial-gradient(circle at 15px 50%,#fff 11px,transparent 12px) var(--line)}
 .toggle input:checked{background:radial-gradient(circle at 41px 50%,#fff 11px,transparent 12px) var(--gold)}
+nav{flex-wrap:nowrap;overflow-x:auto;-webkit-backdrop-filter:blur(10px)}nav>*{flex:none;white-space:nowrap}
+@media(max-width:860px){nav{padding:6px;gap:0}nav b span{display:none}nav button{padding:7px 10px;margin:2px;font-size:14px}.navpic{width:32px;height:32px}}
+body:has(.game) nav{position:static}body:has(.game) main{padding:8px}
+section.game{width:100%;min-width:0;max-width:min(560px,calc(100vh - 220px));max-width:min(560px,calc(100dvh - 220px));touch-action:manipulation}
+@media(max-height:560px){section.game{max-width:340px}}
+.game .bar{padding:5px 0;min-width:0}.game .bar>div{min-width:0}.game .bar small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.game time{font-size:24px}

@@ -1,11 +1,26 @@
 import { useEffect, useState } from 'react';
 
 // EDIT YOUR DETAILS HERE
-const CREATOR = { name: 'Sakib', about: 'Department of Statistics | Mawlana Bhashani Science & Technology University', email: 'nmcsakib.1@gmail.com', link: 'https://facebook.com/nmcsakib.2' };
+const CREATOR = { name: 'Sakib', about: 'Your department and university', email: 'you@example.com', link: 'https://github.com/your-username' };
 
+let prompt;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+export function Install() {
+  const [done, setDone] = useState(window.matchMedia('(display-mode: standalone)').matches);
+  const install = async () => {
+    if (!prompt) return window.alert('To install: open your browser menu and choose “Install app” or “Add to Home screen”. On iPhone, tap Share first.');
+    prompt.prompt();
+    if ((await prompt.userChoice).outcome === 'accepted') setDone(true);
+    prompt = null;
+  };
+  return done ? null : <button className="install" onClick={install}>⬇ Install</button>;
+}
 let audio;
 export function sound(...notes) {
-  audio ||= new AudioContext();
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  audio ||= new Ctx();
   audio.resume();
   notes.forEach((f, i) => {
     const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * 0.12;

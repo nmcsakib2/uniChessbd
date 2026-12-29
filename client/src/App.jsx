@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import Play, { Badge } from './Play.jsx';
-import { Stats, Footer } from './Extras.jsx';
+import { Stats, Footer, Install } from './Extras.jsx';
 import Floaters from './Floaters.jsx';
 
 const socket = io({ autoConnect: false, addTrailingSlash: false, transports: ['polling'] });
@@ -73,11 +73,12 @@ export default function App() {
     if (!user?._id) return;
     socket.on('game', g => { setGame(g); if (!g.over) setPage('Play'); });
     socket.on('board', refresh);
+    socket.on('nogame', () => setGame(g => (g?.over ? g : null)));
     socket.connect();
     return () => { socket.off(); socket.disconnect(); setGame(null); };
   }, [user?._id]);
   return <>
-    <nav><b>♞ University Chess Bangladesh</b>{['Play', 'Leaderboard', 'Universities', ...(user ? ['Profile'] : [])].map(p => <button key={p} className={p === page ? 'on' : ''} onClick={() => setPage(p)}>{p}</button>)}{user?.avatar && <img className="navpic" src={user.avatar} alt="Your profile" title={user.username} referrerPolicy="no-referrer" onClick={() => setPage('Profile')} />}</nav>
+    <nav><b>♞<span> University Chess Bangladesh</span></b>{['Play', 'Leaderboard', 'Universities', ...(user ? ['Profile'] : [])].map(p => <button key={p} className={p === page ? 'on' : ''} onClick={() => setPage(p)}>{p}</button>)}<Install />{user?.avatar && <img className="navpic" src={user.avatar} alt="Your profile" title={user.username} referrerPolicy="no-referrer" onClick={() => setPage('Profile')} />}</nav>
     {page === 'Play' && !game && <Floaters />}
     <main>
       {page === 'Play' && <>

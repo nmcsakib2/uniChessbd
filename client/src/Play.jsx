@@ -18,6 +18,8 @@ export default function Play({ socket, game, user, clear }) {
   useEffect(() => { socket.on('summary', setSummary); return () => { socket.off('summary', setSummary); }; }, [socket]);
   const [human, setHuman] = useState(false);
   useEffect(() => { if (game?.over) sound(...(game.result === 'draw' ? [440, 440] : game.players[game.result]?.id === user._id ? [523, 659, 784, 1047] : [330, 262, 196])); else if (game?.ply) sound(game.bot ? 420 : 380); }, [game?.ply, game?.over]);
+  useEffect(() => { const off = () => setSeeking(''); socket.on('disconnect', off); return () => { socket.off('disconnect', off); }; }, [socket]);
+  useEffect(() => { if (game?.id) window.scrollTo(0, 0); }, [game?.id]);
   const received = useMemo(() => Date.now(), [game]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 100); return () => clearInterval(t); }, []);
   useEffect(() => { setPick(null); if (game) setSeeking(''); }, [game]);
@@ -50,14 +52,17 @@ export default function Play({ socket, game, user, clear }) {
   pre.forEach(({ from, to }) => { const piece = ghost.remove(from); if (piece) ghost.put(piece, to); });
   const targets = pick && mineNow ? chess.moves({ square: pick, verbose: true }).map(m => m.to) : [];
   const move = (from, to, promotion = 'q') => { setPick(null); socket.emit(mineNow ? 'move' : 'premove', { from, to, promotion }); };
-  const drop = (from, to, piece) => { if (game.over || piece[0] !== me || from === to) return false; move(from, to, piece[1].toLowerCase()); return mineNow; };
+  const drop = (from, to, piece) => { if (game.over || piece[0] !== me || from === to) return false; move(from, to, piece[1].toLowerCase()); return true; };
   const click = sq => {
     if (game.over) return;
-    if (mineNow ? targets.includes(sq) : pick && pick !== sq) move(pick, sq);
-    else setPick(ghost.get(sq)?.color === me ? sq : null);
+    const own = ghost.get(sq)?.color === me;
+    if (pick && pick !== sq && (mineNow ? targets.includes(sq) : !own)) move(pick, sq);
+    else setPick(own ? sq : null);
   };
   const styles = {};
   (game.last || []).forEach(s => { styles[s] = { background: '#ffb62766' }; });
+  const king = chess.inCheck() && chess.board().flat().find(x => x?.type === 'k' && x.color === chess.turn());
+  if (king) styles[king.square] = { background: 'radial-gradient(circle,#ff2d2d 45%,#c40000cc)' };
   pre.forEach(m => { styles[m.from] = styles[m.to] = { background: '#e0525299' }; });
   if (pick) styles[pick] = { background: '#ffb627aa' };
   targets.forEach(s => { styles[s] = { background: 'radial-gradient(circle,#0b1a1599 22%,transparent 24%)' }; });
@@ -70,11 +75,15 @@ export default function Play({ socket, game, user, clear }) {
   const moves = game.moves || [];
   return <section className="game">
     {bar(me === 'w' ? 'b' : 'w')}
-    <Chessboard position={ghost.fen()} onPieceDrop={drop} onPieceDragBegin={(piece, sq) => mineNow && setPick(sq)} onPieceDragEnd={() => setPick(null)} onSquareClick={click} customSquareStyles={styles} customBoardStyle={{ borderRadius: 10, boxShadow: '0 20px 50px #0009' }} boardOrientation={me === 'w' ? 'white' : 'black'} customDarkSquareStyle={{ backgroundColor: '#2f7d62' }} customLightSquareStyle={{ backgroundColor: '#f3ecd6' }} />
+    <Chessboard position={ghost.fen()} onPieceDrop={drop} onPieceDragBegin={(piece, sq) => mineNow && setPick(sq)} onPieceDragEnd={() => setPick(null)} onSquareClick={click} onSquareRightClick={() => { setPick(null); socket.emit('premove', null); }} customSquareStyles={styles} customBoardStyle={{ borderRadius: 10, boxShadow: '0 20px 50px #0009' }} boardOrientation={me === 'w' ? 'white' : 'black'} customDarkSquareStyle={{ backgroundColor: '#2f7d62' }} customLightSquareStyle={{ backgroundColor: '#f3ecd6' }} />
     {bar(me)}
     {pre.length > 0 && <button onClick={() => socket.emit('premove', null)}>Cancel {pre.length} premove(s)</button>}
     <p className="info">{game.over ? 'Game over' : mineNow ? 'Your move' : 'Opponent is thinking'}{chess.inCheck() && !game.over && ', check!'}. Material {material > 0 ? '+' : ''}{material}</p>
     {moves.length > 0 && <ol className="moves">{moves.filter((_, i) => i % 2 === 0).map((m, i) => <li key={i}>{i + 1}. {m} {moves[2 * i + 1]}</li>)}</ol>}
+    {!game.over && game.offer && game.offer !== me && <div className="overlay"><div className="popup" role="dialog" aria-label="Draw offer">
+      <div className="emoji">🤝</div><h2>Draw offered</h2><p>{game.players[game.offer].username} offers a draw. Your clock is still running.</p>
+      <button className="on" onClick={() => act('draw')}>Accept</button><button onClick={() => act('decline')}>Decline</button>
+    </div></div>}
     {game.over && hidden !== game.id && <div className="overlay"><div className={'popup' + (game.result === me ? ' win' : '')} role="dialog" aria-label={title}>
       <div className="emoji">{icon}</div><h2>{title}</h2><p>by {game.reason}</p>
       {reward && <p><b>{reward.points > 0 ? '+' : ''}{reward.points}</b> points for {user.university}<br />Rating {reward.delta >= 0 ? '+' : ''}{reward.delta}</p>}
