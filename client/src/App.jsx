@@ -4,7 +4,7 @@ import Play, { Badge } from './Play.jsx';
 import { Stats, Footer, Install } from './Extras.jsx';
 import Floaters from './Floaters.jsx';
 
-const socket = io({ autoConnect: false });
+const socket = io({ autoConnect: false, addTrailingSlash: false, transports: ['polling'] });
 const call = async (url, body) => {
   const r = await fetch('/api' + url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const data = await r.json().catch(() => ({}));
