@@ -16,7 +16,7 @@ if (!MONGO_URI || !JWT_SECRET) throw new Error('Set MONGO_URI and JWT_SECRET');
 const app = express(), http = createServer(app), io = new Server(http, { addTrailingSlash: false });
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '10kb' }), cookieParser());
-app.use('/api/join', rateLimit({ windowMs: 60 * 60000, limit: 30 }));
+app.use('/api/join', rateLimit({ windowMs: 60 * 60000, limit: 500 }));
 app.use('/api', api);
 const dist = path.resolve(import.meta.dirname, '../../client/dist');
 app.use(express.static(dist));
