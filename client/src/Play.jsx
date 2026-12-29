@@ -1,0 +1,88 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Chessboard } from 'react-chessboard';
+import { sound } from './Extras.jsx';
+import { Chess } from 'chess.js';
+
+// Shows client/public/logos/<university-name>.png if you add one, otherwise initials.
+export function Badge({ name }) {
+  const [bad, setBad] = useState('');
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  if (bad !== name) return <img className="logo" src={`/logos/${slug}.png`} alt="" onError={() => setBad(name)} />;
+  return <span className="badge">{name.split(/\s+/).filter(w => !/^(of|and|the)$/i.test(w)).map(w => w[0]).join('').slice(0, 4).toUpperCase()}</span>;
+}
+
+export default function Play({ socket, game, user, clear }) {
+  const [seeking, setSeeking] = useState(''), [now, setNow] = useState(Date.now());
+  const [pick, setPick] = useState(null), [level, setLevel] = useState('medium');
+  const [summary, setSummary] = useState(null), [hidden, setHidden] = useState('');
+  useEffect(() => { socket.on('summary', setSummary); return () => { socket.off('summary', setSummary); }; }, [socket]);
+  const [human, setHuman] = useState(false);
+  useEffect(() => { if (game?.over) sound(...(game.result === 'draw' ? [440, 440] : game.players[game.result]?.id === user._id ? [523, 659, 784, 1047] : [330, 262, 196])); else if (game?.ply) sound(game.bot ? 420 : 380); }, [game?.ply, game?.over]);
+  const received = useMemo(() => Date.now(), [game]);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 100); return () => clearInterval(t); }, []);
+  useEffect(() => { setPick(null); if (game) setSeeking(''); }, [game]);
+  useEffect(() => () => { socket.emit('cancel'); }, [socket]);
+
+  if (!game) {
+    const bot = tc => { setSeeking(''); socket.emit('cancel'); socket.emit('bot', { tc, level }); };
+    const seek = (tc, only = human) => { setSeeking(tc); socket.emit('seek', { tc, human: only }); };
+    return <section className="card"><h2>Play for {user.university}</h2>
+      <div className="modes">{[['1+0', '⚡', 'Bullet'], ['3+0', '🔥', 'Blitz'], ['10+0', '⏳', 'Rapid']].map(([tc, icon, name]) =>
+        <button key={tc} className={tc === seeking ? 'mode on' : 'mode'} onClick={() => seek(tc)}><i>{icon}</i><b>{tc}</b><small>{name}</small></button>)}</div>
+      <label className="toggle"><input type="checkbox" checked={human} onChange={e => { setHuman(e.target.checked); if (seeking) seek(seeking, e.target.checked); }} /> Humans only</label>
+      {seeking && <div className="seek" role="status"><span className="spinner" /> Looking for a human… {!human && 'A bot joins after 15 seconds.'}<br /><button onClick={() => { setSeeking(''); socket.emit('cancel'); }}>Cancel</button></div>}
+      <h3>Play a bot</h3><p>Win: Easy +1, Medium +2, Hard +3. Loss: −1. First 10 bot games a day count.</p>
+      {['easy', 'medium', 'hard'].map(l => <button key={l} className={l === level ? 'on' : ''} onClick={() => setLevel(l)}>{l}</button>)}
+      <button className="go" onClick={() => bot(seeking || '3+0')}>Play {level} bot</button>
+    </section>;
+  }
+
+  const me = game.players.w.id === user._id ? 'w' : 'b';
+  const bar = c => {
+    const p = game.players[c];
+    const ms = Math.max(0, game.clock[c] - (game.running && game.turn === c ? Math.max(0, now - received) : 0));
+    const s = Math.floor(ms / 1000);
+    return <div className={'bar' + (game.turn === c && !game.over ? ' turn' : '')}><Badge name={p.uni} /><div><b>{p.username}</b> ({p.rating})<small>{p.uni}</small></div>
+      <time>{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}{ms < 10000 && '.' + Math.floor(ms % 1000 / 100)}</time></div>;
+  };
+  const chess = new Chess(game.fen), mineNow = !game.over && game.turn === me;
+  const pre = game.pre || [], ghost = new Chess(game.fen);
+  pre.forEach(({ from, to }) => { const piece = ghost.remove(from); if (piece) ghost.put(piece, to); });
+  const targets = pick && mineNow ? chess.moves({ square: pick, verbose: true }).map(m => m.to) : [];
+  const move = (from, to, promotion = 'q') => { setPick(null); socket.emit(mineNow ? 'move' : 'premove', { from, to, promotion }); };
+  const drop = (from, to, piece) => { if (game.over || piece[0] !== me || from === to) return false; move(from, to, piece[1].toLowerCase()); return mineNow; };
+  const click = sq => {
+    if (game.over) return;
+    if (mineNow ? targets.includes(sq) : pick && pick !== sq) move(pick, sq);
+    else setPick(ghost.get(sq)?.color === me ? sq : null);
+  };
+  const styles = {};
+  (game.last || []).forEach(s => { styles[s] = { background: '#ffb62766' }; });
+  pre.forEach(m => { styles[m.from] = styles[m.to] = { background: '#e0525299' }; });
+  if (pick) styles[pick] = { background: '#ffb627aa' };
+  targets.forEach(s => { styles[s] = { background: 'radial-gradient(circle,#0b1a1599 22%,transparent 24%)' }; });
+  const act = a => socket.emit('action', a);
+  const title = game.reason === 'aborted' ? 'Game aborted' : game.result === 'draw' ? 'Draw' : game.result === me ? 'You won!' : 'You lost';
+  const icon = game.result === me ? '🏆' : game.result === 'draw' ? '🤝' : game.reason === 'aborted' ? '🚫' : '♟';
+  const reward = summary?.id === game.id ? summary : null;
+  const left = chess.board().flat().filter(Boolean);
+  const material = left.reduce((n, x) => n + ({ p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 })[x.type] * (x.color === me ? 1 : -1), 0);
+  const moves = game.moves || [];
+  return <section className="game">
+    {bar(me === 'w' ? 'b' : 'w')}
+    <Chessboard position={ghost.fen()} onPieceDrop={drop} onPieceDragBegin={(piece, sq) => mineNow && setPick(sq)} onPieceDragEnd={() => setPick(null)} onSquareClick={click} customSquareStyles={styles} customBoardStyle={{ borderRadius: 10, boxShadow: '0 20px 50px #0009' }} boardOrientation={me === 'w' ? 'white' : 'black'} customDarkSquareStyle={{ backgroundColor: '#2f7d62' }} customLightSquareStyle={{ backgroundColor: '#f3ecd6' }} />
+    {bar(me)}
+    {pre.length > 0 && <button onClick={() => socket.emit('premove', null)}>Cancel {pre.length} premove(s)</button>}
+    <p className="info">{game.over ? 'Game over' : mineNow ? 'Your move' : 'Opponent is thinking'}{chess.inCheck() && !game.over && ', check!'}. Material {material > 0 ? '+' : ''}{material}</p>
+    {moves.length > 0 && <ol className="moves">{moves.filter((_, i) => i % 2 === 0).map((m, i) => <li key={i}>{i + 1}. {m} {moves[2 * i + 1]}</li>)}</ol>}
+    {game.over && hidden !== game.id && <div className="overlay"><div className={'popup' + (game.result === me ? ' win' : '')} role="dialog" aria-label={title}>
+      <div className="emoji">{icon}</div><h2>{title}</h2><p>by {game.reason}</p>
+      {reward && <p><b>{reward.points > 0 ? '+' : ''}{reward.points}</b> points for {user.university}<br />Rating {reward.delta >= 0 ? '+' : ''}{reward.delta}</p>}
+      <button className="on" onClick={clear}>New game</button><button autoFocus onClick={() => setHidden(game.id)}>View board</button>
+    </div></div>}
+    {game.over ? <p role="status"><b>{game.reason === 'aborted' ? 'Game aborted' : game.result === 'draw' ? 'Draw' : game.result === me ? 'You won' : 'You lost'}</b> ({game.reason}) <button className="on" onClick={clear}>New game</button></p>
+      : <p>{game.ply < 2 ? <button onClick={() => act('abort')}>Abort</button> : <>
+        {!game.bot && <button onClick={() => act('draw')}>{game.offer && game.offer !== me ? 'Accept draw' : game.offer === me ? 'Draw offered' : 'Offer draw'}</button>}
+        <button onClick={() => window.confirm('Resign this game?') && act('resign')}>Resign</button></>}</p>}
+  </section>;
+}

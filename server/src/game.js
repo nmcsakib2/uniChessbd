@@ -1,0 +1,192 @@
+import { Chess } from 'chess.js';
+import { randomUUID } from 'crypto';
+import { User, Game } from './models.js';
+
+const TC = { '1+0': 'bullet', '3+0': 'blitz', '10+0': 'rapid' };
+const queue = new Map(), games = new Map(), busy = new Map();
+let io;
+export const online = () => io ? new Set([...io.sockets.sockets.values()].map(s => s.data.id)).size : 0;
+
+function clocks(g) {
+  const c = { ...g.clock };
+  if (g.turnStart) c[g.chess.turn()] = Math.max(0, c[g.chess.turn()] - (Date.now() - g.turnStart));
+  return c;
+}
+const view = g => ({ id: g.id, tc: g.tc, fen: g.chess.fen(), players: g.players, clock: clocks(g), turn: g.chess.turn(), running: !!g.turnStart && !g.over, ply: g.chess.history().length, moves: g.chess.history(), last: g.chess.history({ verbose: true }).slice(-1).map(h => [h.from, h.to])[0], bot: !!g.bot, offer: g.offer, over: g.over, result: g.result, reason: g.reason });
+const send = g => ['w', 'b'].forEach(c => io.to(g.players[c].id).emit('game', { ...view(g), pre: g.pre[c] }));
+
+function arm(g) {
+  clearTimeout(g.timer);
+  if (!g.turnStart) g.timer = setTimeout(() => end(g, null, 'aborted'), 30000);
+  else g.timer = setTimeout(() => flag(g), g.clock[g.chess.turn()]);
+}
+function flag(g) {
+  const winner = g.chess.turn() === 'w' ? 'b' : 'w';
+  const left = g.chess.board().flat().filter(p => p && p.color === winner && p.type !== 'k');
+  const cannotMate = !left.length || (left.length === 1 && 'bn'.includes(left[0].type));
+  end(g, cannotMate ? 'draw' : winner, 'timeout');
+}
+
+async function end(g, winner, reason) {
+  if (g.over) return;
+  g.clock = clocks(g);
+  Object.assign(g, { over: true, result: winner, reason, offer: null });
+  clearTimeout(g.timer);
+  games.delete(g.id);
+  ['w', 'b'].forEach(c => busy.delete(g.players[c].id));
+  send(g);
+  if (reason === 'aborted') return;
+  try {
+    const { w, b } = g.players, cat = TC[g.tc];
+    const recent = await Game.countDocuments({ players: { $all: [w.id, b.id] }, createdAt: { $gte: new Date(Date.now() - 864e5) } });
+    // anti-farming: short games earn nothing; repeat opponents earn less
+    const factor = g.bot ? (recent < 10 ? 1 : 0) : g.chess.history().length < 20 && reason !== 'checkmate' ? 0 : recent < 3 ? 1 : recent < 5 ? 0.5 : 0;
+    const sides = [];
+    for (const [me, op, color] of [[w, b, 'w'], [b, w, 'b']]) {
+      if (me.id === 'bot') continue;
+      const score = winner === 'draw' ? 0.5 : winner === color ? 1 : 0;
+      const expected = 1 / (1 + 10 ** ((op.rating - me.rating) / 400));
+      const counts = g.chess.history().length >= 20 || reason === 'checkmate';
+      const base = g.bot ? (score === 1 ? (counts ? { Easy: 1, Medium: 2, Hard: 3 }[op.username.split(' ')[0]] : 0) : score === 0 ? -1 : 0) : score === 1 ? 3 + (op.rating - me.rating >= 100 ? 1 : 0) : score === 0.5 ? 1 : 0;
+      sides.push({ user: me.id, username: me.username, uni: me.uni, score, points: g.bot && base < 0 ? (recent < 10 ? base : 0) : base * factor });
+      const delta = g.bot && recent >= 10 ? 0 : Math.round(32 * (score - expected));
+      io.to(me.id).emit('summary', { id: g.id, points: sides.at(-1).points, delta });
+      await User.updateOne({ _id: me.id }, { $inc: { [`ratings.${cat}`]: delta, [`stats.${score === 1 ? 'w' : score ? 'd' : 'l'}`]: 1 } });
+    }
+    await Game.create({ players: [w.id, b.id], tc: g.tc, pgn: g.chess.pgn(), reason, sides });
+    io.emit('board');
+  } catch (e) { console.error('save failed', e); }
+}
+
+function start(w, b, tc, bot) {
+  const [min, inc] = tc.split('+').map(Number);
+  const g = { id: randomUUID(), tc, bot, inc: inc * 1000, chess: new Chess(), players: { w, b }, clock: { w: min * 60000, b: min * 60000 }, turnStart: null, offer: null, pre: { w: [], b: [] } };
+  games.set(g.id, g);
+  [w, b].filter(p => p.id !== 'bot').forEach(p => { queue.delete(p.id); busy.set(p.id, g.id); });
+  arm(g); send(g);
+  const next = g.pre[g.chess.turn()].shift(); // server-side premove
+  if (next) {
+    const turn = g.chess.turn();
+    if (g.chess.moves({ verbose: true }).some(v => v.from === next.from && v.to === next.to)) return apply(g, turn, { ...next, promotion: 'q' });
+    g.pre[turn] = []; send(g);
+  }
+  think(g);
+}
+const pair = (a, b, tc, bot) => Math.random() < 0.5 ? start(a, b, tc, bot) : start(b, a, tc, bot);
+function startBot(p, tc, level) {
+  const bot = { id: 'bot', username: `${level[0].toUpperCase() + level.slice(1)} Bot`, uni: 'Bot', rating: { easy: 800, medium: 1100, hard: 1400 }[level] };
+  pair(p, bot, tc, level);
+}
+
+// Small built-in bot: material plus centre control, with a short capture-aware search.
+const VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
+function score(x) {
+  let s = 0;
+  x.board().forEach((row, r) => row.forEach((p, f) => {
+    if (p) s += (p.color === x.turn() ? 1 : -1) * (VAL[p.type] + (p.type === 'k' ? 0 : 14 - 2 * (Math.abs(3.5 - r) + Math.abs(3.5 - f))));
+  }));
+  return s;
+}
+function search(x, depth, alpha, beta) {
+  if (depth <= 0) return score(x);
+  const moves = x.moves(); // SAN strings: much faster than verbose moves
+  if (!moves.length) return x.inCheck() ? -100000 - depth : 0;
+  for (const m of moves.sort((a, b) => b.includes('x') - a.includes('x'))) {
+    x.move(m); const v = x.isCheckmate() ? 1e6 : -search(x, depth - 1, -beta, -alpha); x.undo();
+    if (v >= beta) return beta;
+    alpha = Math.max(alpha, v);
+  }
+  return alpha;
+}
+function think(g) {
+  const c = g.chess.turn();
+  if (g.over || g.players[c].id !== 'bot') return;
+  setTimeout(() => {
+    if (g.over) return;
+    const x = g.chess, level = g.players[c].username.split(' ')[0];
+    let best, top = -Infinity;
+    const until = Date.now() + 300; // don't stall other games
+    for (const m of x.moves({ verbose: true }).sort((a, b) => !!b.captured - !!a.captured)) {
+      if (best && Date.now() > until) break;
+      x.move(m);
+      const v = -search(x, level === 'Hard' ? 2 : level === 'Medium' ? 1 : 0, -Infinity, Infinity) + Math.random() * (level === 'Easy' ? 250 : 15);
+      x.undo();
+      if (v > top) [top, best] = [v, m];
+    }
+    apply(g, c, best);
+  }, g.tc === '1+0' ? 500 : 700 + Math.random() * 1800); // natural pace
+}
+function apply(g, c, m) {
+  const left = clocks(g)[c];
+  if (left <= 0) return flag(g);
+  try { g.chess.move({ from: String(m?.from), to: String(m?.to), promotion: m?.promotion }); } catch { return send(g); }
+  if (g.turnStart) g.clock[c] = left + g.inc;
+  g.turnStart = g.chess.history().length >= 2 ? Date.now() : null;
+  g.offer = null;
+  const x = g.chess;
+  if (x.isCheckmate()) return end(g, c, 'checkmate');
+  const draw = x.isStalemate() ? 'stalemate' : x.isInsufficientMaterial() ? 'insufficient material' : x.isThreefoldRepetition() ? 'repetition' : x.isDraw() ? '50-move rule' : null;
+  if (draw) return end(g, 'draw', draw);
+  arm(g); send(g); think(g);
+}
+function match() {
+  const list = [...queue.values()];
+  const range = x => 150 + Math.max(0, (Date.now() - x.since) / 1000 - 5) * 40;
+  for (const a of list) {
+    if (!queue.has(a.p.id)) continue;
+    const gap = x => Math.abs(x.p.rating - a.p.rating);
+    const b = list.filter(x => x !== a && queue.has(x.p.id) && x.tc === a.tc && gap(x) <= Math.max(range(a), range(x)))
+      .sort((x, y) => (x.p.uni === a.p.uni) - (y.p.uni === a.p.uni) || gap(x) - gap(y))[0];
+    if (b) pair(a.p, b.p, a.tc);
+    else if (!a.human && Date.now() - a.since > 15000) startBot(a.p, a.tc, 'medium');
+  }
+}
+
+export function attach(server) {
+  io = server;
+  setInterval(match, 1000);
+  io.on('connection', socket => {
+    const id = socket.data.id;
+    socket.join(id);
+    const mine = () => games.get(busy.get(id));
+    if (mine()) socket.emit('game', view(mine())); // reconnect
+    socket.on('seek', async o => {
+      const tc = o?.tc;
+      try {
+        if (!Object.hasOwn(TC, tc) || mine()) return;
+        const u = await User.findById(id);
+        if (u && !mine() && socket.connected) queue.set(id, { tc, human: !!o.human, since: Date.now(), p: { id, username: u.username, uni: u.university, rating: u.ratings[TC[tc]] } });
+      } catch (e) { console.error(e); }
+    });
+    socket.on('cancel', () => queue.delete(id));
+    socket.on('move', m => {
+      const g = mine();
+      if (g && g.players[g.chess.turn()].id === id) apply(g, g.chess.turn(), m);
+    });
+    socket.on('bot', async o => {
+      try {
+        if (!Object.hasOwn(TC, o?.tc) || !['easy', 'medium', 'hard'].includes(o.level) || mine()) return;
+        const u = await User.findById(id);
+        if (u && !mine()) startBot({ id, username: u.username, uni: u.university, rating: u.ratings[TC[o.tc]] }, o.tc, o.level);
+      } catch (e) { console.error(e); }
+    });
+    socket.on('premove', m => {
+      const g = mine(); if (!g) return;
+      const c = g.players.w.id === id ? 'w' : 'b';
+      if (!m) g.pre[c] = [];
+      else if (g.chess.turn() !== c && g.pre[c].length < 3) g.pre[c].push({ from: String(m.from), to: String(m.to) });
+      send(g);
+    });
+    socket.on('action', type => {
+      const g = mine(); if (!g) return;
+      const c = g.players.w.id === id ? 'w' : 'b';
+      if (type === 'resign') end(g, c === 'w' ? 'b' : 'w', 'resignation');
+      else if (type === 'abort' && g.chess.history().length < 2) end(g, null, 'aborted');
+      else if (type === 'draw' && !g.bot) {
+        if (g.offer && g.offer !== c) end(g, 'draw', 'agreement');
+        else { g.offer = c; send(g); }
+      }
+    });
+    socket.on('disconnect', () => { if (!io.sockets.adapter.rooms.has(id)) queue.delete(id); });
+  });
+}

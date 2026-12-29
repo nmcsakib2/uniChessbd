@@ -1,0 +1,74 @@
+import { Router } from 'express';
+import { OAuth2Client } from 'google-auth-library';
+import rateLimit from 'express-rate-limit';
+import { online } from './game.js';
+import jwt from 'jsonwebtoken';
+import { User, Game, Feedback } from './models.js';
+import unis, { detect } from './universities.js';
+
+export const verify = t => { try { return jwt.verify(t, process.env.JWT_SECRET).id; } catch { return null; } };
+const opts = () => ({ httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', maxAge: 365 * 864e5 });
+const h = fn => (req, res) => fn(req, res).catch(e => { console.error(e); res.status(500).json({ error: 'Server error' }); });
+export const api = Router();
+api.get('/universities', (req, res) => res.json(unis));
+// Guest identity: no sign-up. A signed cookie remembers the player and locks their university.
+api.post('/join', h(async (req, res) => {
+  let u = await User.findById(verify(req.cookies.token));
+  if (!u) {
+    const university = String(req.body.university ?? ''), name = String(req.body.username ?? '').trim();
+    if (!unis.includes(university)) return res.status(400).json({ error: 'Choose your university from the list.' });
+    const username = `${/^[\w ]{3,16}$/.test(name) ? name : 'Player'}#${Math.floor(1000 + Math.random() * 9000)}`;
+    u = await User.create({ username, university });
+  }
+  res.cookie('token', jwt.sign({ id: u.id }, process.env.JWT_SECRET, { expiresIn: '365d' }), opts());
+  res.json(u);
+}));
+const google = new OAuth2Client();
+const remember = (res, u) => res.cookie('token', jwt.sign({ id: u.id }, process.env.JWT_SECRET, { expiresIn: '365d' }), opts()).json(u);
+api.get('/config', (req, res) => res.json({ googleClientId: process.env.GOOGLE_CLIENT_ID || null }));
+api.post('/google', h(async (req, res) => {
+  const ticket = await google.verifyIdToken({ idToken: String(req.body.credential), audience: process.env.GOOGLE_CLIENT_ID }).catch(() => null);
+  if (!process.env.GOOGLE_CLIENT_ID || !ticket) return res.status(401).json({ error: 'Google sign-in failed.' });
+  const { sub, picture, email = '', email_verified } = ticket.getPayload();
+  const domain = email.split('@')[1] || '';
+  const known = detect(domain.toLowerCase());
+  if (!email_verified || !(known || /\.(edu|ac\.bd|edu\.bd)$/i.test(domain)))
+    return res.status(403).json({ error: 'Only university email is allowed (not gmail.com). Please use your varsity Google account.' });
+  let u = await User.findOne({ googleId: sub });
+  if (!u) {
+    u = await User.findById(verify(req.cookies.token));
+    if (!u || u.googleId) {
+      const university = known || String(req.body.university ?? '');
+      if (!unis.includes(university)) return res.json({ needUniversity: true });
+      const name = String(req.body.username ?? '').trim();
+      u = new User({ username: `${/^[\w ]{3,16}$/.test(name) ? name : 'Player'}#${Math.floor(1000 + Math.random() * 9000)}`, university });
+    }
+    u.googleId = sub;
+  }
+  if (known) u.university = known; // the verified email decides the university
+  u.avatar = picture;
+  await u.save();
+  remember(res, u);
+}));
+api.post('/logout', (req, res) => res.clearCookie('token', opts()).json({}));
+api.get('/stats', h(async (req, res) => res.json({ games: await Game.estimatedDocumentCount(), online: online() })));
+api.post('/feedback', rateLimit({ windowMs: 3600000, limit: 20 }), h(async (req, res) => {
+  const message = String(req.body.message ?? '').trim().slice(0, 1000);
+  if (message.length < 5) return res.status(400).json({ error: 'Too short' });
+  await Feedback.create({ message, contact: String(req.body.contact ?? '').slice(0, 100) });
+  res.json({});
+}));
+api.get('/me', h(async (req, res) => {
+  const u = await User.findById(verify(req.cookies.token));
+  u ? res.json(u) : res.status(401).json({ error: 'Not logged in' });
+}));
+api.get('/leaderboard', h(async (req, res) => {
+  const match = req.query.period === 'week' ? { createdAt: { $gte: new Date(Date.now() - 7 * 864e5) } } : {};
+  const uni = req.query.uni ? [{ $match: { 'sides.uni': String(req.query.uni) } }] : [];
+  const sum = id => ({ $group: { _id: id, points: { $sum: '$sides.points' }, games: { $sum: 1 }, wins: { $sum: { $cond: [{ $eq: ['$sides.score', 1] }, 1, 0] } }, members: { $addToSet: '$sides.user' } } });
+  const [out] = await Game.aggregate([{ $match: match }, { $unwind: '$sides' }, { $facet: {
+    unis: [sum('$sides.uni'), { $sort: { points: -1 } }],
+    players: [...uni, sum('$sides.username'), { $sort: { points: -1 } }, { $limit: 20 }]
+  } }]);
+  res.json(out);
+}));

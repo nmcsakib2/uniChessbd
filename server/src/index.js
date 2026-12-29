@@ -1,0 +1,30 @@
+import dns from 'dns';
+dns.setServers(['8.8.8.8', '1.1.1.1']);
+import express from 'express';
+import { createServer } from 'http';
+import { Server } from 'socket.io';
+import { parse } from 'cookie';
+import cookieParser from 'cookie-parser';
+import rateLimit from 'express-rate-limit';
+import mongoose from 'mongoose';
+import path from 'path';
+import { api, verify } from './auth.js';
+import { attach } from './game.js';
+
+const { MONGO_URI, JWT_SECRET, PORT = 4000 } = process.env;
+if (!MONGO_URI || !JWT_SECRET) throw new Error('Set MONGO_URI and JWT_SECRET');
+const app = express(), http = createServer(app), io = new Server(http, { addTrailingSlash: false });
+app.set('trust proxy', 1);
+app.use(express.json({ limit: '10kb' }), cookieParser());
+app.use('/api/join', rateLimit({ windowMs: 60 * 60000, limit: 30 }));
+app.use('/api', api);
+const dist = path.resolve(import.meta.dirname, '../../client/dist');
+app.use(express.static(dist));
+app.get('*', (req, res) => res.sendFile(path.join(dist, 'index.html')));
+io.use((s, next) => {
+  s.data.id = verify(parse(s.handshake.headers.cookie || '').token);
+  next(s.data.id ? undefined : new Error('unauthorized'));
+});
+await mongoose.connect(MONGO_URI);
+attach(io);
+http.listen(PORT, () => console.log('http://localhost:' + PORT));
