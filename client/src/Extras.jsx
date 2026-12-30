@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Download, Facebook, Linkedin, Mail } from 'lucide-react';
+import { Download } from 'lucide-react';
 import CREATOR from './creator.js';
-
+import { playNotes } from './sound.js';
 
 let prompt;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; });
@@ -16,17 +16,8 @@ export function Install() {
   };
   return done ? null : <button className="install" onClick={install}><Download size={16} /> Install</button>;
 }
-let audio;
 export function sound(...notes) {
-  const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!Ctx) return;
-  audio ||= new Ctx();
-  audio.resume();
-  notes.forEach((f, i) => {
-    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * 0.12;
-    o.frequency.value = f; g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
-    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.16);
-  });
+  playNotes(...notes);
 }
 export function Stats() {
   const [s, setS] = useState();
@@ -36,21 +27,93 @@ export function Stats() {
   }, []);
   return s ? <div className="stats"><span><b>{s.games}</b> games played</span><span><i /> <b>{s.online}</b> players online</span></div> : null;
 }
+
+export function Feedback() {
+  const [message, setMessage] = useState('');
+  const [contact, setContact] = useState('');
+  const [note, setNote] = useState('');
+  const [err, setErr] = useState(false);
+  const [sending, setSending] = useState(false);
+
+  const send = e => {
+    e.preventDefault();
+    if (message.trim().length < 5) {
+      setErr(true);
+      setNote('Please write at least 5 characters.');
+      return;
+    }
+    setSending(true);
+    setNote('');
+    fetch('/api/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: message.trim(), contact: contact.trim() }),
+    })
+      .then(r => {
+        if (!r.ok) throw new Error();
+        setMessage('');
+        setContact('');
+        setErr(false);
+        setNote('Thanks for your feedback! We really appreciate it.');
+      })
+      .catch(() => {
+        setErr(true);
+        setNote('Could not send right now. Please try again later.');
+      })
+      .finally(() => setSending(false));
+  };
+
+  return (
+    <section className="feedback-page">
+      <div className="feedback-head">
+        <span className="hero-eyebrow">Community</span>
+        <h2>Send Feedback</h2>
+        <p className="muted-sm">Found a bug, missing your university, or have an idea to make UniChess BD better? Let us know directly.</p>
+      </div>
+      <form className="feedback-form" onSubmit={send}>
+        <label>
+          Your message
+          <textarea
+            aria-label="Your feedback"
+            placeholder="What should we improve or add?"
+            maxLength={1000}
+            value={message}
+            onChange={e => setMessage(e.target.value)}
+            rows={5}
+          />
+          <small className="char-count">{message.length}/1000</small>
+        </label>
+        <label>
+          Email or phone <span className="opt">(optional)</span>
+          <input
+            aria-label="Contact (optional)"
+            placeholder="So we can follow up if needed"
+            value={contact}
+            onChange={e => setContact(e.target.value)}
+          />
+        </label>
+        <div className="feedback-actions">
+          <button type="submit" className="db-play-btn" style={{ width: 'auto', padding: '11px 26px' }} disabled={sending}>
+            {sending ? 'Sending…' : 'Send feedback'}
+          </button>
+          {note && <span className={err ? 'fb-note err' : 'fb-note ok'} role="status">{note}</span>}
+        </div>
+      </form>
+    </section>
+  );
+}
+
 export function Footer() {
-  const [message, setMessage] = useState(''), [contact, setContact] = useState(''), [note, setNote] = useState('');
-  const send = () => fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message, contact }) })
-    .then(r => { if (!r.ok) throw 0; setMessage(''); setNote('Thanks for your feedback!'); }).catch(() => setNote('Could not send. Write at least 5 characters, or try later.'));
-  return <footer>
-    <section><h2>Feedback</h2>
-      <textarea aria-label="Your feedback" placeholder="What should we improve?" maxLength={1000} value={message} onChange={e => setMessage(e.target.value)} />
-      <input aria-label="Contact (optional)" placeholder="Email or phone (optional)" value={contact} onChange={e => setContact(e.target.value)} />
-      <button className="on" onClick={send}>Send feedback</button> {note}</section>
-    <div className="brandfoot">
-      <img src="/logo.png" alt="" />
-      <h3>University Chess Bangladesh</h3>
-      <p>Play for your campus. No gambling, no cash prizes.</p>
-      <p className="social"><a href={CREATOR.facebook} target="_blank" rel="noreferrer"><Facebook size={16} /> Facebook</a><a href={CREATOR.linkedin} target="_blank" rel="noreferrer"><Linkedin size={16} /> LinkedIn</a><a href={`mailto:${CREATOR.email}`}><Mail size={16} /> Email</a></p>
-      <small>Created by {CREATOR.name} · © {new Date().getFullYear()}</small>
-    </div>
-  </footer>;
+  return (
+    <footer className="db-footer">
+      <div className="db-footer-left">
+        Built by <b>{CREATOR.name}</b> · University Chess Bangladesh
+      </div>
+      <div className="db-footer-links">
+        <a href={`mailto:${CREATOR.email}`}>{CREATOR.email}</a>
+        <a href={CREATOR.facebook} target="_blank" rel="noreferrer">Facebook</a>
+        <a href={CREATOR.linkedin} target="_blank" rel="noreferrer">LinkedIn</a>
+      </div>
+    </footer>
+  );
 }
