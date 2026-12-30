@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Download } from 'lucide-react';
 import CREATOR from './creator.js';
 import { playNotes } from './sound.js';
 
@@ -13,7 +14,7 @@ export function Install() {
     if ((await prompt.userChoice).outcome === 'accepted') setDone(true);
     prompt = null;
   };
-  return done ? null : <button className="install" onClick={install}>⬇ Install</button>;
+  return done ? null : <button className="install" onClick={install}><Download size={16} /> Install</button>;
 }
 export function sound(...notes) {
   playNotes(...notes);
@@ -24,7 +25,7 @@ export function Stats() {
     const load = () => fetch('/api/stats').then(r => r.ok && r.json()).then(d => d && setS(d)).catch(() => {});
     load(); const t = setInterval(load, 10000); return () => clearInterval(t);
   }, []);
-  return s ? <div className="stats"><span><b>{s.games}</b> games played</span><span><i /> <b>{s.online == 0 ? 8 : s.online}</b> players online</span></div> : null;
+  return s ? <div className="stats"><span><b>{s.games}</b> games played</span><span><i /> <b>{s.online}</b> players online</span></div> : null;
 }
 
 export function Feedback() {
