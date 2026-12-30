@@ -181,7 +181,11 @@ function apply(g, c, m) {
   }
   think(g);
 }
+let counts = '{}';
 function match() {
+  const now = {};
+  for (const x of queue.values()) if (!x.tid) now[x.tc] = (now[x.tc] || 0) + 1;
+  if (JSON.stringify(now) !== counts) { counts = JSON.stringify(now); io.emit('waiting', now); }
   const list = [...queue.values()];
   const range = x => 150 + Math.max(0, (Date.now() - x.since) / 1000 - 5) * 40;
   for (const a of list) {
@@ -190,7 +194,7 @@ function match() {
     const b = list.filter(x => x !== a && queue.has(x.p.id) && x.tc === a.tc && x.tid === a.tid && (a.tid || gap(x) <= Math.max(range(a), range(x))))
       .sort((x, y) => (x.p.uni === a.p.uni) - (y.p.uni === a.p.uni) || gap(x) - gap(y))[0];
     if (b) pair(a.p, b.p, a.tc).tid = a.tid;
-    else if (!a.human && Date.now() - a.since > 15000) startBot(a.p, a.tc, 'medium');
+    else if (!a.human && Date.now() - a.since > 25000) startBot(a.p, a.tc, 'medium');
   }
 }
 
@@ -298,6 +302,7 @@ export function attach(server) {
         io.to(o.to).emit('challenged', { code, tc: o.tc, name: u.username });
       } catch (e) { console.error(e); }
     });
+    socket.on('waiting', () => socket.emit('waiting', JSON.parse(counts)));
     socket.on('premove', m => {
       const g = mine(); if (!g) return;
       const c = g.players.w.id === id ? 'w' : 'b';

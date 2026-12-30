@@ -32,6 +32,7 @@ export function AdminTools({ call }) {
   const act = (url, body, ask) => (!ask || window.confirm(ask)) && call(url, body).then(load);
   const ban = (id, on) => <button onClick={() => act('/admin/ban', { id, on }, on && 'Ban this player?')}>{on ? 'Ban' : 'Unban'}</button>;
   return <>
+    <section><h2>Storage</h2><button onClick={() => window.confirm('Permanently delete moves of games older than each player’s last 30?') && call('/admin/trim', {}).then(r => window.alert(`${r.trimmed} old games trimmed. Rankings are unchanged.`))}>Delete old game moves</button></section>
     <section><h2>Reports</h2>{!d.reports.length && <p>None.</p>}{d.reports.map(r => <p key={r._id}>{r.name}: {r.reason} {ban(r.against, true)}</p>)}</section>
     <section><h2>Accounts ({d.users.length})</h2><div style={{ maxHeight: 360, overflow: 'auto' }}>{d.users.map(u => <p key={u._id}><b>{u.username}</b> {u.email || '(guest)'}<br /><small>{u.university}</small> {ban(u._id, !u.banned)}</p>)}</div></section>
     <section><h2>Institutions</h2>{d.institutions.map(n => { const off = d.hidden.includes(n); return <p key={n}>{n} <button onClick={() => act('/admin/hide', { name: n, on: !off }, !off && `Remove ${n}?`)}>{off ? 'Restore' : 'Remove'}</button></p>; })}</section>

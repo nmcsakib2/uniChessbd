@@ -43,6 +43,14 @@ export function social(api, verify, h) {
     const names = new Map((await User.find({ _id: { $in: reports.map(r => r.against) } }, 'username').lean()).map(x => [String(x._id), x.username]));
     res.json({ users, reports: reports.map(r => ({ ...r, name: names.get(r.against) })), hidden: await hidden(), tournaments: await Tournament.find({}, 'name hostName').sort({ createdAt: -1 }).lean(), institutions: await User.distinct('university') });
   }));
+  // removes move records beyond everyone's last 30 games; results and points stay
+  api.post('/admin/trim', admin(async (req, res) => {
+    const keep = [];
+    for (const id of await Game.distinct('sides.user')) if (id !== 'bot')
+      keep.push(...(await Game.find({ 'sides.user': id }).sort({ createdAt: -1 }).limit(30).select('_id').lean()).map(x => x._id));
+    const r = await Game.updateMany({ _id: { $nin: keep }, pgn: { $exists: true } }, { $unset: { pgn: 1 } });
+    res.json({ trimmed: r.modifiedCount });
+  }));
   api.post('/admin/ban', admin(async (req, res) => {
     const id = String(req.body.id), on = !!req.body.on;
     await User.updateOne({ _id: id }, { banned: on });

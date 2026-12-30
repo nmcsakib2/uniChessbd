@@ -4,7 +4,7 @@ import { User, Game, Tournament } from './models.js';
 export function profile(api, verify, h) {
   api.get('/history', h(async (req, res) => {
     const id = verify(req.cookies.token);
-    res.json(id ? await Game.find({ 'sides.user': id }).sort({ createdAt: -1 }).limit(100).lean() : []);
+    res.json(id ? await Game.find({ 'sides.user': id }).sort({ createdAt: -1 }).limit(30).lean() : []);
   }));
   api.post('/name', rateLimit({ windowMs: 3600000, limit: 30 }), h(async (req, res) => {
     const u = await User.findById(verify(req.cookies.token)), name = String(req.body.name ?? '').trim();
