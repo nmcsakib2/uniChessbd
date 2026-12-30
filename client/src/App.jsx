@@ -7,8 +7,6 @@ import Admin from './Admin.jsx';
 import Profile from './Profile.jsx';
 import History from './History.jsx';
 import Banner from './Banner.jsx';
-import { Podium } from './Podium.jsx';
-import { Friends } from './Social.jsx';
 import { isSfxMuted, setSfxMuted } from './sound.js';
 
 // Vercel only forwards polling; Render uses a faster WebSocket
@@ -23,6 +21,8 @@ const call = async (url, body) => {
 const IconMenu = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="7" y2="7"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="17" y2="17"/></svg>;
 const IconClose = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="18" x2="6" y1="6" y2="18"/><line x1="6" x2="18" y1="6" y2="18"/></svg>;
 const IconBuilding = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg>;
+const IconCrown = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 18h20L20 7l-4.5 4.5L12 5l-3.5 6.5L4 7z"/><path d="M4 21h16"/></svg>;
+const IconMedal = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="14" r="6"/><path d="M8.5 8.5L6 3h12l-2.5 5.5"/></svg>;
 const IconTrophy = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>;
 const IconSearch = () => <svg className="lb-search-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>;
 const IconVolOn = () => <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>;
@@ -45,8 +45,7 @@ function Board({ full }) {
   const [tab, setTab] = useState('unis');
   const [q, setQ] = useState('');
   const [d, setD] = useState();
-  const [champs, setChamps] = useState([]);
-  useEffect(() => { if (full) call('/champions').then(setChamps).catch(() => {}); }, [full]);
+
   useEffect(() => {
     const load = () => call(`/leaderboard?period=${period}&uni=${encodeURIComponent(uni)}&q=${encodeURIComponent(q.trim())}`).then(setD).catch(() => {});
     const delay = q ? setTimeout(load, 180) : (load(), null);
@@ -60,7 +59,9 @@ function Board({ full }) {
   };
 
   const renderTable = (rows, isUni, offset = 0) => {
-    if (!rows?.length) return null;
+    if (!rows?.length) {
+      return <p className="lb-empty">{isUni ? `No ${kind.toLowerCase()} games yet. Be the first!` : 'No players ranked yet for this filter.'}</p>;
+    }
     return (
       <div className="table-wrap">
         <table className="lb-table">
@@ -97,7 +98,7 @@ function Board({ full }) {
                           <span className="lb-avatar-fallback">{String(r._id).slice(0, 1).toUpperCase()}</span>
                         )}
                         <div className="player-name-stack">
-                          <span className="player-uname">{r._id}{r._id === 'Sakib' && ' 🛡️ Admin'}</span>
+                          <span className="player-uname">{r._id}</span>
                           {r.uni && <small className="player-sub-uni">{r.uni}</small>}
                         </div>
                       </>
@@ -115,15 +116,51 @@ function Board({ full }) {
     );
   };
 
-  const renderBoard = (rows, isUni) => {
-    if (!rows?.length) {
-      return <p className="lb-empty">{isUni ? `No ${kind.toLowerCase()} games yet. Be the first!` : 'No players ranked yet for this filter.'}</p>;
-    }
+  const renderPodium = (rows, isUni) => {
+    if (!rows || rows.length < 3) return null;
+    const order = [
+      { idx: 1, r: rows[1], cls: 'p2', label: '#2' },
+      { idx: 0, r: rows[0], cls: 'p1', label: '#1' },
+      { idx: 2, r: rows[2], cls: 'p3', label: '#3' },
+    ];
     return (
-      <>
-        <Podium rows={rows.slice(0, 3)} isUni={isUni} onPick={setUni} />
-        {renderTable(rows.slice(3), isUni, 3)}
-      </>
+      <div className="lb-podium" aria-label="Top 3 leaders">
+        {order.map(({ r, cls, label }) => {
+          const pct = r.games ? Math.round(100 * r.wins / r.games) : 0;
+          return (
+            <button
+              key={r._id}
+              type="button"
+              className={`lb-pod-card ${cls}` + (isUni ? ' clickable' : '')}
+              onClick={isUni ? () => { setUni(r._id); setTab('players'); } : undefined}
+              title={isUni ? `Show top players from ${r._id}` : undefined}
+            >
+              <span className="lb-pod-ico">
+                {cls === 'p1' ? <IconCrown /> : <IconMedal />}
+              </span>
+              <span className="lb-pod-rk">{label}</span>
+              <div className="lb-pod-av">
+                {isUni ? (
+                  <Badge name={r._id} />
+                ) : r.avatar ? (
+                  <img className="lb-avatar" src={r.avatar} alt="" referrerPolicy="no-referrer" />
+                ) : (
+                  <span className="lb-avatar-fallback">{String(r._id).slice(0, 1).toUpperCase()}</span>
+                )}
+              </div>
+              <b className="lb-pod-name">{r._id}</b>
+              {!isUni && r.uni && <small className="lb-pod-uni">{r.uni}</small>}
+              <span className="lb-pod-meta">
+                {pct}% wins{isUni ? ` · ${r.members.length} active` : ''}
+              </span>
+              <div className="lb-pod-pts">
+                <b>{r.points}</b>
+                <small>pts</small>
+              </div>
+            </button>
+          );
+        })}
+      </div>
     );
   };
 
@@ -138,9 +175,9 @@ function Board({ full }) {
           <p className="lb-sub">Switch tabs to view campus or individual rankings. Click an institution to filter its players.</p>
         </div>
         <div className="pill-switch" role="group" aria-label="Time period">
-          {[['season', 'This season'], ['week', 'Last 7 days'], ['all', 'All time']].map(([p, label]) => (
+          {['all', 'week'].map(p => (
             <button key={p} className={p === period ? 'on' : ''} onClick={() => setPeriod(p)}>
-              {label}
+              {p === 'all' ? 'All time' : 'Last 7 days'}
             </button>
           ))}
         </div>
@@ -171,7 +208,16 @@ function Board({ full }) {
               </button>
             ))}
           </div>
-          {renderBoard(full ? uniRows : uniRows.slice(0, 10), true)}
+          {(() => {
+            const list = full ? uniRows : uniRows.slice(0, 10);
+            const showPod = list.length >= 3;
+            return (
+              <>
+                {showPod && renderPodium(list, true)}
+                {(!showPod || list.length > 3) && renderTable(showPod ? list.slice(3) : list, true, showPod ? 3 : 0)}
+              </>
+            );
+          })()}
         </>
       ) : (
         <>
@@ -191,15 +237,16 @@ function Board({ full }) {
               </button>
             )}
           </div>
-          {renderBoard(playerRows, false)}
+          {(() => {
+            const showPod = !q.trim() && playerRows.length >= 3;
+            return (
+              <>
+                {showPod && renderPodium(playerRows, false)}
+                {(!showPod || playerRows.length > 3) && renderTable(showPod ? playerRows.slice(3) : playerRows, false, showPod ? 3 : 0)}
+              </>
+            );
+          })()}
         </>
-      )}
-
-      {full && champs.length > 0 && (
-        <div className="lb-champs">
-          <h3>Past champions</h3>
-          {champs.map(c => <p key={c._id}>🏆 {c._id}: <b>{c.uni}</b> ({c.points} points)</p>)}
-        </div>
       )}
     </section>
   );
@@ -364,7 +411,6 @@ export default function App() {
     socket.on('nogame', () => setGame(g => (g?.over ? g : null)));
     const code = new URLSearchParams(location.search).get('c');
     if (code) socket.once('connect', () => { socket.emit('accept', code); history.replaceState(null, '', '/'); });
-    socket.on('challenged', c => window.confirm(`${c.name} challenges you (${c.tc}). Play?`) && socket.emit('accept', c.code));
     socket.on('notice', m => window.alert(m));
     socket.connect();
     return () => { socket.off(); socket.disconnect(); setGame(null); };
@@ -510,7 +556,6 @@ export default function App() {
           <div>{user.googleId ? <button onClick={() => call('/logout', {}).then(() => location.reload())}>Sign out</button> : clientId && <Google clientId={clientId} />}</div>
         </Profile>
       )}
-      {page === 'Profile' && user && <Friends call={call} socket={socket} />}
       {!game && <Footer />}
     </main>
 

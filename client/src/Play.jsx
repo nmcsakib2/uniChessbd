@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
-import { shareCard } from './Social.jsx';
-import { Confetti } from './Podium.jsx';
 import { Chess } from 'chess.js';
 import {
   isSfxMuted,
@@ -165,10 +163,6 @@ export default function Play({ socket, game, user, clear, stats, topUnis = [], o
     return () => { socket.off('said', onSaid); };
   }, [socket, muted]);
   useEffect(() => { if (!said) return; const t = setTimeout(() => setSaid(null), 5000); return () => clearTimeout(t); }, [said]);
-  const [offered, setOffered] = useState(''), [done, setDone] = useState('');
-  useEffect(() => { socket.on('rematch', setOffered); return () => { socket.off('rematch', setOffered); }; }, [socket]);
-  useEffect(() => { setDone(''); }, [game?.id]);
-  const post = (url, body, ok) => fetch('/api' + url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => setDone(r.ok ? ok : 'Something went wrong.'));
 
   // Game lifecycle & move sound effects
   useEffect(() => {
@@ -224,7 +218,6 @@ export default function Play({ socket, game, user, clear, stats, topUnis = [], o
 
     prevRef.current = { id: game.id, ply: game.ply, over: !!game.over, offer: game.offer };
   }, [game?.id, game?.ply, game?.over, game?.offer, user._id]);
-
 
   const received = useMemo(() => Date.now(), [game]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 100); return () => clearInterval(t); }, []);
@@ -417,7 +410,7 @@ export default function Play({ socket, game, user, clear, stats, topUnis = [], o
       <Badge name={p.uni} />
       <div className="player-meta">
         <div className="player-line">
-          <b>{p.username}{p.username === 'Sakib' && ' 🛡️ Admin'} <span className="rating">({p.rating})</span></b>
+          <b>{p.username} <span className="rating">({p.rating})</span></b>
           <small className="player-uni">{p.uni}</small>
         </div>
         {(pieces.length > 0 || adv > 0) && (
@@ -484,7 +477,6 @@ export default function Play({ socket, game, user, clear, stats, topUnis = [], o
   const activeSaid = said && !muted && said.game === game.id ? said : null;
 
   return <section className="game">
-    {game.same && !game.over && <p className="note">⚠️ You’re both from {user.university}. This game changes ratings but gives no university points.</p>}
     <div className="board-col">
       {bar(flipped ? me : opp)}
       <div className="board-wrap">
@@ -667,7 +659,6 @@ export default function Play({ socket, game, user, clear, stats, topUnis = [], o
       </div>
     )}
 
-    {game.over && game.result === me && hidden !== game.id && <Confetti />}
     {game.over && hidden !== game.id && (
       <div className="overlay">
         <div className={'popup' + (game.result === me ? ' win' : '')} role="dialog" aria-label={title}>
@@ -681,18 +672,9 @@ export default function Play({ socket, game, user, clear, stats, topUnis = [], o
             </p>
           )}
           <div className="popup-actions">
-            <button className="on" onClick={() => { playClick(); socket.emit('rematch'); if (!game.bot) setDone('Rematch requested.'); }}>{offered === game.id ? 'Accept rematch' : 'Rematch'}</button>
-            <button onClick={() => { playClick(); shareCard(title, reward?.points > 0 ? `I just won ${reward.points} points for my campus!` : 'I played on University Chess Bangladesh', user.university); }}>Share result</button>
-            {!game.bot && (
-              <>
-                <button onClick={() => { playClick(); post('/friend', { id: game.players[opp].id }, 'Friend request sent.'); }}>Add friend</button>
-                <button onClick={() => { const reason = window.prompt('Why are you reporting this player?'); if (reason) post('/report', { against: game.players[opp].id, game: game.id, reason }, 'Report sent.'); }}>Report</button>
-              </>
-            )}
-            <button className="on" onClick={() => { playClick(); clear(); }}>New game</button>
+            <button className="on" onClick={clear}>New game</button>
             <button autoFocus onClick={() => setHidden(game.id)}>View board</button>
           </div>
-          {done && <p role="status">{done}</p>}
         </div>
       </div>
     )}

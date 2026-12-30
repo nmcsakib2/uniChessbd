@@ -9,8 +9,7 @@ export function profile(api, verify, h) {
   api.post('/name', rateLimit({ windowMs: 3600000, limit: 30 }), h(async (req, res) => {
     const u = await User.findById(verify(req.cookies.token)), name = String(req.body.name ?? '').trim();
     if (!u || !/^[\w ]{3,16}$/.test(name)) return res.status(400).json({ error: 'Use 3-16 letters, numbers, spaces or _.' });
-    const tag = u.username.split('#')[1];
-    const username = tag ? `${name}#${tag}` : name;
+    const username = `${name}#${u.username.split('#').pop()}`;
     if (await User.exists({ username, _id: { $ne: u.id } })) return res.status(409).json({ error: 'That name is taken.' });
     u.username = username;
     await u.save();
