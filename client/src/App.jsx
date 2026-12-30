@@ -40,7 +40,7 @@ function Board({ full }) {
     const top = 3, rest = full ? rows.slice(top) : [];
     return <>{<Podium rows={rows.slice(0, 3)} isUni={isUni} onPick={setUni} />}
       {rest.length > 0 && <table><thead><tr><th>#</th><th>{isUni ? 'Institution' : 'Player'}</th><th>Points</th><th>Win %</th>{isUni && <th>Active</th>}</tr></thead><tbody>
-        {rest.map((r, i) => <tr key={r._id} onClick={isUni ? () => setUni(r._id) : undefined}><td>{i + top + 1}</td><td>{r._id}</td><td>{r.points}</td><td>{Math.round(100 * r.wins / r.games)}</td>{isUni && <td>{r.members.length}</td>}</tr>)}
+        {rest.map((r, i) => <tr key={r._id} onClick={isUni ? () => setUni(r._id) : undefined}><td>{i + top + 1}</td><td>{r._id}{r._id === 'Sakib' && ' 🛡️ Admin'}</td><td>{r.points}</td><td>{Math.round(100 * r.wins / r.games)}</td>{isUni && <td>{r.members.length}</td>}</tr>)}
       </tbody></table>}</>;
   };
   return <section>

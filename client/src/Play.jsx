@@ -62,7 +62,7 @@ export default function Play({ socket, game, user, clear }) {
     const p = game.players[c];
     const ms = Math.max(0, game.clock[c] - (game.running && game.turn === c ? Math.max(0, now - received) : 0));
     const s = Math.floor(ms / 1000);
-    return <div className={'bar' + (game.turn === c && !game.over ? ' turn' : '')}><Badge name={p.uni} /><div><b>{p.username}</b> ({p.rating})<small>{p.uni}</small></div>
+    return <div className={'bar' + (game.turn === c && !game.over ? ' turn' : '')}><Badge name={p.uni} /><div><b>{p.username}{p.username === 'Sakib' && ' 🛡️ Admin'}</b>({p.rating})<small>{p.uni}</small></div>
       <time>{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}{ms < 10000 && '.' + Math.floor(ms % 1000 / 100)}</time></div>;
   };
   const chess = new Chess(game.fen), mineNow = !game.over && game.turn === me;
