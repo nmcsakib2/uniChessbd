@@ -75,14 +75,16 @@ function Board({ full }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((r, i) => (
+            {rows.map((r, i) => {
+              const rank = r.rank ?? i + offset + 1;
+              return (
               <tr
                 key={r._id}
-                className={isUni ? 'clickable' : ''}
+                className={[isUni ? 'clickable' : '', rank === 1 ? 'top' : ''].filter(Boolean).join(' ')}
                 onClick={isUni ? () => { setUni(r._id); setTab('players'); } : undefined}
                 title={isUni ? `Show top players from ${r._id}` : undefined}
               >
-                <td className="col-rank">{rankBadge(i + offset)}</td>
+                <td className="col-rank">{rankBadge(rank - 1)}</td>
                 <td>
                   <div className="name-cell">
                     {isUni ? (
@@ -104,7 +106,8 @@ function Board({ full }) {
                 <td className="col-num">{r.games ? Math.round(100 * r.wins / r.games) : 0}%</td>
                 {isUni && <td className="col-num">{r.members.length}</td>}
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -160,7 +163,8 @@ function Board({ full }) {
   const uniRows = d ? d.unis.filter(r => kindOf(r._id) === kind && r.points >= 5) : [];
   const rawPlayers = d?.players || [];
   const qNorm = q.trim().toLowerCase();
-  const filteredPlayers = qNorm ? rawPlayers.filter(r => String(r._id).toLowerCase().includes(qNorm)) : rawPlayers;
+  const rankedPlayers = rawPlayers.map((r, i) => ({ ...r, rank: i + 1 }));
+  const filteredPlayers = qNorm ? rankedPlayers.filter(r => String(r._id).toLowerCase().includes(qNorm)) : rankedPlayers;
   const playerRows = full ? filteredPlayers : filteredPlayers.slice(0, 10);
 
   return (
