@@ -60,7 +60,7 @@ function Google({ clientId, onNeed }) {
     const s = Object.assign(document.createElement('script'), { src: 'https://accounts.google.com/gsi/client', onload: draw });
     document.head.append(s);
   }, [clientId]);
-  return <div className="google"><p>Sign in with your email To Review your games and see the ratings. (optional).</p><div ref={box} />{err && <p role="alert">{err}</p>}</div>;
+  return <div className="google"><p>Sign in with your email To Review your games and see the ratings. (optional) University email selects your university automatically.</p><div ref={box} />{err && <p role="alert">{err}</p>}</div>;
 }
 
 function Join({ unis, done, clientId }) {

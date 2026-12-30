@@ -36,8 +36,8 @@ api.post('/google', h(async (req, res) => {
   const { sub, picture, email = '', email_verified } = ticket.getPayload();
   const domain = email.split('@')[1] || '';
   const known = detect(domain.toLowerCase());
-  if (!email_verified || !(known || /\.(edu|ac\.bd|edu\.bd|gmail\.com)$/i.test(domain)))
-    return res.status(403).json({ error: 'Only university email is allowed (not gmail.com). Please use your varsity Google account.' });
+   if (!email_verified)
+    return res.status(403).json({ error: 'Your Google email is not verified.' });
   let u = await User.findOne({ googleId: sub });
   if (!u) {
     u = await User.findById(verify(req.cookies.token));
