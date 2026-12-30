@@ -1,0 +1,8 @@
+.podium{list-style:none;padding:0;display:grid;gap:12px}
+.podium li{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:18px;border:2px solid var(--line);background:#0b1a15;cursor:pointer}
+.podium div{flex:1;min-width:0}.podium b,.podium small{display:block;overflow-wrap:anywhere}.podium small{opacity:.75;font-size:13px;font-weight:500}.podium strong{font-size:28px;text-align:center;color:var(--gold);line-height:1.1}
+.podium .badge,.podium .logo{width:52px;height:52px;font-size:15px}.crown{font-size:28px}
+.podium .place1{border-color:var(--gold);padding:24px 16px;background:linear-gradient(120deg,#ffb62744,#0b1a15 70%);box-shadow:0 0 28px #ffb62766}.place1 .crown{font-size:44px;animation:crown 1.4s ease-in-out infinite alternate}.place1 .badge,.podium .place1 .logo{width:68px;height:68px}
+.podium .place2{border-color:#cfd8dc}.podium .place3{border-color:#cd8b52}@keyframes crown{to{transform:translateY(-6px) rotate(8deg)}}
+.confetti{position:fixed;inset:0;z-index:30;overflow:hidden;pointer-events:none}.confetti i{position:absolute;top:-20px;width:9px;height:15px;animation:fall linear both}@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+@media(prefers-reduced-motion:reduce){.confetti{display:none}.place1 .crown{animation:none}}

@@ -36,8 +36,7 @@ api.post('/google', h(async (req, res) => {
   const { sub, picture, email = '', email_verified } = ticket.getPayload();
   const domain = email.split('@')[1] || '';
   const known = detect(domain.toLowerCase());
-   if (!email_verified)
-    return res.status(403).json({ error: 'Your Google email is not verified.' });
+  if (!email_verified) return res.status(403).json({ error: 'Your Google email is not verified.' });
   let u = await User.findOne({ googleId: sub });
   if (!u) {
     u = await User.findById(verify(req.cookies.token));

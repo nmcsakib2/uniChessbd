@@ -6,6 +6,7 @@ import Tournaments from './Tournaments.jsx';
 import Admin from './Admin.jsx';
 import Profile from './Profile.jsx';
 import Banner from './Banner.jsx';
+import { Podium } from './Podium.jsx';
 import Floaters from './Floaters.jsx';
 
 // Vercel only forwards polling; Render uses a faster WebSocket
@@ -33,9 +34,13 @@ function Board({ full }) {
     const t = setInterval(load, 10000);
     return () => clearInterval(t);
   }, [period, uni]);
-  const table = (rows, isUni) => <table><thead><tr><th>#</th><th>{isUni ? 'University' : 'Player'}</th><th>Points</th><th>Win %</th>{isUni && <th>Active</th>}</tr></thead><tbody>
-    {rows.map((r, i) => <tr key={r._id} onClick={isUni ? () => setUni(r._id) : undefined}><td>{i + 1}</td><td>{r._id}</td><td>{r.points}</td><td>{Math.round(100 * r.wins / r.games)}</td>{isUni && <td>{r.members.length}</td>}</tr>)}
-  </tbody></table>;
+  const table = (rows, isUni) => {
+    const top = full ? 3 : 0, rest = rows.slice(top);
+    return <>{full && <Podium rows={rows.slice(0, 3)} isUni={isUni} onPick={setUni} />}
+      {rest.length > 0 && <table><thead><tr><th>#</th><th>{isUni ? 'Institution' : 'Player'}</th><th>Points</th><th>Win %</th>{isUni && <th>Active</th>}</tr></thead><tbody>
+        {rest.map((r, i) => <tr key={r._id} onClick={isUni ? () => setUni(r._id) : undefined}><td>{i + top + 1}</td><td>{r._id}</td><td>{r.points}</td><td>{Math.round(100 * r.wins / r.games)}</td>{isUni && <td>{r.members.length}</td>}</tr>)}
+      </tbody></table>}</>;
+  };
   return <section>
     <h2>University ranking</h2>
     {['all', 'week'].map(p => <button key={p} className={p === period ? 'on' : ''} onClick={() => setPeriod(p)}>{p === 'all' ? 'All time' : 'Last 7 days'}</button>)}
@@ -60,7 +65,7 @@ function Google({ clientId, onNeed }) {
     const s = Object.assign(document.createElement('script'), { src: 'https://accounts.google.com/gsi/client', onload: draw });
     document.head.append(s);
   }, [clientId]);
-  return <div className="google"><p>Sign in with your email To Review your games and see the ratings. (optional) University email selects your university automatically.</p><div ref={box} />{err && <p role="alert">{err}</p>}</div>;
+  return <div className="google"><p>Sign in with Google (optional). University email selects your university automatically.</p><div ref={box} />{err && <p role="alert">{err}</p>}</div>;
 }
 
 function Join({ unis, done, clientId }) {
@@ -75,7 +80,7 @@ function Join({ unis, done, clientId }) {
   return <form className="join" onSubmit={submit}>
     <h2>Where do you study?</h2>
     {['University', 'College', 'Medical College', 'Polytechnic', 'School'].map(k => <button type="button" key={k} className={k === kind ? 'on' : ''} onClick={() => { setKind(k); setQ(''); setUni(''); }}>{k} student</button>)}
-    <h3>Not listed? Search its full name, including “{kind}”, then tap it to add.</h3>
+    <p>Not listed? Search its full name, including “{kind}”, then tap it to add.</p>
     {clientId && !cred && <Google clientId={clientId} onNeed={setCred} />}
     {cred && <p role="status">We couldn’t tell your university from that email. Choose it below.</p>}
     <input aria-label="Search" placeholder={`Search ${kind.toLowerCase()} name`} value={q} onChange={e => setQ(e.target.value)} />

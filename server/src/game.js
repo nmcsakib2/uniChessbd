@@ -110,32 +110,52 @@ function score(x) {
   }));
   return s;
 }
+// Uses chess.js internals (much faster than its public API), so chess.js is pinned in package.json.
 function search(x, depth, alpha, beta) {
   if (depth <= 0) return score(x);
-  const moves = x.moves(); // SAN strings: much faster than verbose moves
+  const moves = x._moves();
   if (!moves.length) return x.inCheck() ? -100000 - depth : 0;
-  for (const m of moves.sort((a, b) => b.includes('x') - a.includes('x'))) {
-    x.move(m); const v = x.isCheckmate() ? 1e6 : -search(x, depth - 1, -beta, -alpha); x.undo();
+  for (const m of moves.sort((a, b) => !!b.captured - !!a.captured)) {
+    x._makeMove(m); const v = -search(x, depth - 1, -beta, -alpha); x._undoMove();
     if (v >= beta) return beta;
     alpha = Math.max(alpha, v);
   }
   return alpha;
 }
+
+// common openings, so bot games don't all start the same way
+const OPENINGS = ['e4 e5 Nf3 Nc6 Bc4 Bc5', 'e4 e5 Nf3 Nc6 Bb5 a6', 'e4 c5 Nf3 d6 d4 cxd4', 'e4 c5 Nc3 Nc6 g3 g6', 'e4 e6 d4 d5 Nc3 Nf6', 'e4 c6 d4 d5 e5 Bf5', 'e4 d5 exd5 Qxd5 Nc3 Qa5',
+  'd4 d5 c4 e6 Nc3 Nf6', 'd4 d5 Bf4 Nf6 e3 c5', 'd4 Nf6 c4 g6 Nc3 Bg7', 'd4 Nf6 c4 e6 Nf3 b6', 'c4 e5 Nc3 Nf6 g3 d5', 'Nf3 d5 g3 Nf6 Bg2 c6'].map(l => l.split(' '));
+const shuffle = list => list.map(v => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
+
 function think(g) {
   const c = g.chess.turn();
   if (g.over || g.players[c].id !== 'bot') return;
   setTimeout(() => {
     if (g.over) return;
     const x = g.chess, level = g.players[c].username.split(' ')[0];
-    let best, top = -Infinity;
-    const until = Date.now() + 300; // don't stall other games
-    for (const m of x.moves({ verbose: true }).sort((a, b) => !!b.captured - !!a.captured)) {
-      if (best && Date.now() > until) break;
+    const played = x.history(), legal = x.moves({ verbose: true });
+    const lines = OPENINGS.filter(l => l.length > played.length && played.every((m, k) => l[k] === m));
+    const book = lines.length && legal.find(m => m.san === shuffle(lines)[0][played.length]);
+    if (book) return apply(g, c, book);
+    const history = x.history({ verbose: true }), seen = new Set(history.map(h => h.after.split(' ')[0])), mine = history.at(-2);
+    const scored = [], until = Date.now() + 300; // don't stall other games
+    // shuffle first: if time runs out, it isn't always the same moves that get looked at
+    for (const m of shuffle(legal).sort((a, b) => !!b.captured - !!a.captured)) {
+      if (scored.length && Date.now() > until) break;
       x.move(m);
-      const v = -search(x, level === 'Hard' ? 2 : level === 'Medium' ? 1 : 0, -Infinity, Infinity) + Math.random() * (level === 'Easy' ? 250 : 15);
+      let v = x.isCheckmate() ? 1e6 : -search(x, level === 'Hard' ? 2 : level === 'Medium' ? 1 : 0, -Infinity, Infinity);
       x.undo();
-      if (v > top) [top, best] = [v, m];
+      if (/[kqr]/.test(m.piece) && played.length < 20 && !m.captured && !m.san.startsWith('O')) v -= 40;
+      if (m.san.startsWith('O')) v += 50;
+      if (m.piece === 'p') v += 8;
+      if ((m.piece === 'n' || m.piece === 'b') && /[18]/.test(m.from[1])) v += 30; // develop pieces
+      if (mine && m.from === mine.to && !m.captured) v -= 25; // same piece twice
+      if (seen.has(m.after.split(' ')[0])) v -= 70; // shuffling back and forth
+      scored.push({ m, v });
     }
+    const top = Math.max(...scored.map(s => s.v)), margin = { Easy: 150, Medium: 40, Hard: 20 }[level];
+    const best = shuffle(scored.filter(s => s.v >= top - margin))[0].m;
     apply(g, c, best);
   }, g.tc === '1+0' ? 500 : 700 + Math.random() * 1800); // natural pace
 }

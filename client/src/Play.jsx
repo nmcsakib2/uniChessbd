@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
+import { Confetti } from './Podium.jsx';
 import { sound } from './Extras.jsx';
 import { Chess } from 'chess.js';
 
@@ -107,6 +108,7 @@ export default function Play({ socket, game, user, clear }) {
     {!game.over && game.offer && <div className="toast" role="status">
       {game.offer === me ? '🤝 Draw offer sent' : <><span>🤝 <b>{game.players[game.offer].username}</b> offered a draw</span><button className="on" onClick={() => act('draw')}>Accept</button><button onClick={() => act('decline')}>Decline</button></>}
     </div>}
+    {game.over && game.result === me && hidden !== game.id && <Confetti />}
     {game.over && hidden !== game.id && <div className="overlay"><div className={'popup' + (game.result === me ? ' win' : '')} role="dialog" aria-label={title}>
       <div className="emoji">{icon}</div><h2>{title}</h2><p>by {game.reason}</p>
       {reward && <p><b>{reward.points > 0 ? '+' : ''}{reward.points}</b> points for {user.university}<br />Rating {reward.delta >= 0 ? '+' : ''}{reward.delta}</p>}
