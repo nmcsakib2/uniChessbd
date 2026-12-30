@@ -50,11 +50,11 @@ export default function Profile({ user, call, refresh, children }) {
     <section><h2>Rating</h2>
       <div className="modes">{['bullet', 'blitz', 'rapid'].map(c => <button key={c} className={c === cat ? 'mode on' : 'mode'} onClick={() => setCat(c)}><b>{user.ratings[c]}</b><small>{c}</small></button>)}</div>
       <Graph values={ratings} /></section>
-    <section><h2>Previous games</h2>{!games.length && <p>No finished games yet.</p>}
+    <section><h2>History</h2><p>Your last 30 games.</p>{!games.length && <p>No finished games yet.</p>}
       {games.map(g => { const s = mine(g); return <p className="past" key={g._id}>
         <b>{s.score === 1 ? <><Trophy size={16} /> Won</> : s.score === 0 ? <><X size={16} /> Lost</> : <><Handshake size={16} /> Draw</>}</b>
         <span>vs {g.sides.find(x => x.user !== user._id)?.username || 'Bot'}<br /><small>{g.tc} · {g.reason} · {new Date(g.createdAt).toLocaleDateString()}</small></span>
-        <button onClick={() => setWatch(g)}>Watch</button></p>; })}
+        {g.pgn && <button onClick={() => setWatch(g)}>Watch</button>}</p>; })}
     </section>
     {watch && <Replay game={watch} me={user._id} close={() => setWatch(null)} />}
   </>;

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Download, Facebook, Linkedin, Mail } from 'lucide-react';
+import { Download, Facebook, Linkedin, Mail, Volume2, VolumeX } from 'lucide-react';
+import PEOPLE from './contributors.js';
 import CREATOR from './creator.js';
 
 
@@ -17,7 +18,9 @@ export function Install() {
   return done ? null : <button className="install" onClick={install}><Download size={16} /> Install</button>;
 }
 let audio;
+const muted = () => { try { return !!localStorage.mute; } catch { return false; } };
 export function sound(...notes) {
+  if (muted()) return;
   const Ctx = window.AudioContext || window.webkitAudioContext;
   if (!Ctx) return;
   audio ||= new Ctx();
@@ -36,15 +39,22 @@ export function Stats() {
   }, []);
   return s ? <div className="stats"><span><b>{s.games}</b> games played</span><span><i /> <b>{s.online}</b> players online</span></div> : null;
 }
-export function Footer() {
+export function Mute() {
+  const [off, setOff] = useState(muted());
+  return <button aria-label={off ? 'Sound on' : 'Sound off'} onClick={() => { try { localStorage.mute = off ? '' : '1'; } catch {} setOff(!off); }}>{off ? <VolumeX size={16} /> : <Volume2 size={16} />}</button>;
+}
+export function Feedback() {
   const [message, setMessage] = useState(''), [contact, setContact] = useState(''), [note, setNote] = useState('');
   const send = () => fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message, contact }) })
     .then(r => { if (!r.ok) throw 0; setMessage(''); setNote('Thanks for your feedback!'); }).catch(() => setNote('Could not send. Write at least 5 characters, or try later.'));
-  return <footer>
-    <section><h2>Feedback</h2>
+  return     <section><h2>Feedback</h2>
       <textarea aria-label="Your feedback" placeholder="What should we improve?" maxLength={1000} value={message} onChange={e => setMessage(e.target.value)} />
       <input aria-label="Contact (optional)" placeholder="Email or phone (optional)" value={contact} onChange={e => setContact(e.target.value)} />
-      <button className="on" onClick={send}>Send feedback</button> {note}</section>
+      <button className="on" onClick={send}>Send feedback</button> {note}</section>;
+}
+export function Footer() {
+  return <footer>
+    <section><h2>Contributors</h2><div className="people">{PEOPLE.map(p => <a key={p.github} href={`https://github.com/${p.github}`} target="_blank" rel="noreferrer"><img src={`https://github.com/${p.github}.png?size=104`} alt="" /><b>{p.github}</b><small>{p.role}</small></a>)}</div></section>
     <div className="brandfoot">
       <img src="/logo.png" alt="" />
       <h3>University Chess Bangladesh</h3>

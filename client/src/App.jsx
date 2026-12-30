@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import Play, { Badge } from './Play.jsx';
-import { Stats, Footer, Install } from './Extras.jsx';
+import { Stats, Footer, Feedback, Install, Mute } from './Extras.jsx';
 import Tournaments from './Tournaments.jsx';
 import Admin from './Admin.jsx';
 import Profile from './Profile.jsx';
 import Banner from './Banner.jsx';
 import { Podium } from './Podium.jsx';
 import { Friends } from './Social.jsx';
+import Board from './Board.jsx';
 import Floaters from './Floaters.jsx';
 
 // Vercel only forwards polling; Render uses a faster WebSocket
@@ -26,34 +27,6 @@ const others = {
   College: ['Notre Dame College', 'Dhaka College', 'Holy Cross College', 'Viqarunnisa Noon School and College', 'Rajuk Uttara Model College', 'Adamjee Cantonment College', 'Chittagong College', 'Rajshahi College'],
   School: ['Ideal School and College', 'Motijheel Government Boys High School', 'St. Joseph Higher Secondary School', 'Rajshahi Collegiate School', 'Chittagong Collegiate School', 'Mymensingh Zilla School', 'Bindubashini Government Boys High School']
 };
-
-function Board({ full }) {
-  const [period, setPeriod] = useState('season'), [uni, setUni] = useState(''), [d, setD] = useState(), [champs, setChamps] = useState([]);
-  useEffect(() => { if (full) call('/champions').then(setChamps).catch(() => {}); }, [full]);
-  useEffect(() => {
-    const load = () => call(`/leaderboard?period=${period}&uni=${encodeURIComponent(uni)}`).then(setD).catch(() => {});
-    load();
-    const t = setInterval(load, 10000);
-    return () => clearInterval(t);
-  }, [period, uni]);
-  const table = (rows, isUni) => {
-    const top = 3, rest = full ? rows.slice(top) : [];
-    return <>{<Podium rows={rows.slice(0, 3)} isUni={isUni} onPick={setUni} />}
-      {rest.length > 0 && <table><thead><tr><th>#</th><th>{isUni ? 'Institution' : 'Player'}</th><th>Points</th><th>Win %</th>{isUni && <th>Active</th>}</tr></thead><tbody>
-        {rest.map((r, i) => <tr key={r._id} onClick={isUni ? () => setUni(r._id) : undefined}><td>{i + top + 1}</td><td>{r._id}{r._id === 'Sakib' && <span className="admin">Admin</span>}</td><td>{r.points}</td><td>{Math.round(100 * r.wins / r.games)}</td>{isUni && <td>{r.members.length}</td>}</tr>)}
-      </tbody></table>}</>;
-  };
-  return <section>
-    <h2>University ranking</h2>
-    {['season', 'week', 'all'].map(p => <button key={p} className={p === period ? 'on' : ''} onClick={() => setPeriod(p)}>{{ season: 'This season', week: 'Last 7 days', all: 'All time' }[p]}</button>)}
-    {!d ? <p>Loading…</p> : ['University', 'College', 'Medical College', 'Polytechnic', 'School'].map(k => {
-      const rows = d.unis.filter(r => kindOf(r._id) === k && r.points >= 5);
-      return <div key={k}>{k !== 'University' && <h2>{k} ranking</h2>}{rows.length ? table(rows, true) : <p>No {k.toLowerCase()} has reached 5 points yet.</p>}</div>;
-    })}
-    {full && champs.length > 0 && <><h2>Past champions</h2>{champs.map(c => <p key={c._id}>{c._id}: <b>{c.uni}</b> ({c.points} points)</p>)}</>}
-    {full && d && <><h2>Top players{uni && `: ${uni}`}</h2>{uni && <button onClick={() => setUni('')}>Show all universities</button>}{table(d.players)}</>}
-  </section>;
-}
 
 const popular = ['University of Dhaka', 'BUET', 'University of Rajshahi', 'University of Chittagong', 'Jahangirnagar University', 'Mawlana Bhashani Science and Technology University', 'Shahjalal University of Science and Technology', 'Khulna University', 'Jagannath University', 'National University'];
 
@@ -96,7 +69,7 @@ function Join({ unis, done, clientId }) {
 }
 
 export default function App() {
-  const [user, setUser] = useState(null), [page, setPage] = useState('Play'), [unis, setUnis] = useState([]), [game, setGame] = useState(null), [clientId, setClientId] = useState(null);
+  const [user, setUser] = useState(null), [page, setPage] = useState('Play'), [unis, setUnis] = useState([]), [game, setGame] = useState(null), [joining, setJoining] = useState(false), [clientId, setClientId] = useState(null);
   const refresh = () => call('/me').then(setUser).catch(() => {});
   useEffect(() => { refresh(); call('/config').then(c => setClientId(c.googleClientId)).catch(() => {}); call('/universities').then(setUnis).catch(() => {}); }, []);
   useEffect(() => {
@@ -112,19 +85,28 @@ export default function App() {
     return () => { socket.off(); socket.disconnect(); setGame(null); };
   }, [user?._id]);
   return <>
-    <nav><b><img className="brand" src="/logo.png" alt="University Chess Bangladesh" /><span> University Chess Bangladesh</span></b>{['Play', 'Leaderboard', 'Tournaments', ...(user ? ['Profile'] : []), ...(user?.email === 'st25013@mbstu.ac.bd' ? ['Analytics'] : [])].map(p => <button key={p} className={p === page ? 'on' : ''} onClick={() => setPage(p)}>{p}</button>)}<Install />{user?.avatar && <img className="navpic" src={user.avatar} alt="Your profile" title={user.username} referrerPolicy="no-referrer" onClick={() => setPage('Profile')} />}</nav>
+    <nav><b><img className="brand" src="/logo.png" alt="" /><span> University Chess Bangladesh</span></b>
+      <div className="links">{['Play', 'Leaderboard', 'Tournaments', 'Feedback', ...(user?.email === 'st25013@mbstu.ac.bd' ? ['Analytics'] : [])].map(p => <button key={p} className={p === page ? 'on' : ''} onClick={() => setPage(p)}>{p}</button>)}</div>
+      <Mute /><Install />
+      {user && <button className="me" title="Profile and history" aria-label="Profile" onClick={() => setPage('Profile')}>{user.avatar ? <img src={user.avatar} alt="" referrerPolicy="no-referrer" /> : user.username[0].toUpperCase()}</button>}
+    </nav>
     <Banner socket={socket} playing={!!game} />
     {page === 'Play' && !game && <Floaters />}
     <main>
       {page === 'Play' && <>
         {!game && <header className="hero"><div><h1>Your campus is on the board.</h1><p>Win games, earn points, take your university to number one.</p></div><img className="tile" src="/logo.png" alt="" /></header>}
         {!game && <Stats />}
-        {user ? <Play socket={socket} game={game} user={user} clear={() => setGame(null)} /> : <Join unis={unis} done={setUser} clientId={clientId} />}
+        {user ? <Play socket={socket} game={game} user={user} clear={() => setGame(null)} /> : <>
+          <section className="welcome"><h2>Play for your campus</h2><ol><li>Pick where you study</li><li>Play a game</li><li>Lift your campus up</li></ol>
+            <button className="go" onClick={() => setJoining(true)}>Choose your campus</button><p>Look around first. No account needed.</p></section>
+          {(joining || location.search.includes('c=')) && <div className="joinwrap"><button aria-label="Close" onClick={() => setJoining(false)}>✕</button><Join unis={unis} done={setUser} clientId={clientId} /></div>}
+        </>}
         {!game && clientId && user && !user.googleId && <Google clientId={clientId} />}
-        {!game && <Board />}
+        {!game && <Board call={call} kindOf={kindOf} />}
         {!game && <section><h2>How points work</h2><p>Win: 3 points. Draw: 1. Beat someone rated 100+ higher: 1 extra.</p><p>Checkmates count at any length. Other wins need 20 half-moves. Bot games have their own points. Repeat games against the same person earn less.</p></section>}
       </>}
-      {page === 'Leaderboard' && <Board full />}
+      {page === 'Leaderboard' && <Board full call={call} kindOf={kindOf} />}
+      {page === 'Feedback' && <Feedback />}
       {page === 'Tournaments' && <Tournaments user={user} socket={socket} call={call} />}
       {page === 'Analytics' && <Admin call={call} />}
       {page === 'Profile' && user && <Profile user={user} call={call} refresh={refresh}>

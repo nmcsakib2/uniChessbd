@@ -37,6 +37,9 @@ export default function Play({ socket, game, user, clear }) {
   useEffect(() => { socket.on('rematch', setOffered); return () => { socket.off('rematch', setOffered); }; }, [socket]);
   useEffect(() => { setDone(''); }, [game?.id]);
   const post = (url, body, ok) => fetch('/api' + url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => setDone(r.ok ? ok : 'Something went wrong.'));
+  const [waiting, setWaiting] = useState({}), [secs, setSecs] = useState(25);
+  useEffect(() => { socket.on('waiting', setWaiting); socket.emit('waiting'); return () => { socket.off('waiting', setWaiting); }; }, [socket]);
+  useEffect(() => { setSecs(25); if (!seeking) return; const t = setInterval(() => setSecs(n => Math.max(0, n - 1)), 1000); return () => clearInterval(t); }, [seeking]);
   const received = useMemo(() => Date.now(), [game]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 100); return () => clearInterval(t); }, []);
   useEffect(() => { setPick(null); if (game) setSeeking(''); }, [game]);
@@ -48,9 +51,9 @@ export default function Play({ socket, game, user, clear }) {
     return <section className="card"><h2>Play for {user.university}</h2>
       <p className="note">Moves can be slow on our free server, so we added new time controls with extra seconds for every move.</p>
       <div className="modes">{[['1+1', <Zap />, 'Bullet'], ['3+2', <Flame />, 'Blitz'], ['10+2', <Hourglass />, 'Rapid'], ['10+5', <Hourglass />, 'Rapid']].map(([tc, icon, name]) =>
-        <button key={tc} className={tc === seeking ? 'mode on' : 'mode'} onClick={() => seek(tc)}><i>{icon}</i><b>{tc}</b><small>{name}</small></button>)}</div>
+        <button key={tc} className={tc === seeking ? 'mode on' : 'mode'} onClick={() => seek(tc)}><i>{icon}</i><b>{tc}</b><small>{name}</small>{waiting[tc] - (tc === seeking) > 0 && <span className="wait">{waiting[tc] - (tc === seeking)} player waiting</span>}</button>)}</div>
       <label className="toggle"><input type="checkbox" checked={human} onChange={e => { setHuman(e.target.checked); if (seeking) seek(seeking, e.target.checked); }} /> Humans only</label>
-      {seeking && <div className="seek" role="status"><span className="spinner" /> Looking for a human… {!human && 'A bot joins after 15 seconds.'}<br /><button onClick={() => { setSeeking(''); socket.emit('cancel'); }}>Cancel</button></div>}
+      {seeking && <div className="seek" role="status"><span className="spinner" /> Looking for a human… {!human && `A bot joins in ${secs}s.`}<br /><button onClick={() => { setSeeking(''); socket.emit('cancel'); }}>Cancel</button></div>}
       <p><small>Games against your own institution give no points.</small></p>
       <h3>Challenge a friend</h3>
       <button className="go" onClick={() => setChoose(!choose)}>Create invite link</button>
