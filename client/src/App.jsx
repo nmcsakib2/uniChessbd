@@ -39,7 +39,7 @@ const others = {
 };
 
 function Board({ full }) {
-  const [period, setPeriod] = useState('all');
+  const [period, setPeriod] = useState('season');
   const [uni, setUni] = useState('');
   const [kind, setKind] = useState('University');
   const [tab, setTab] = useState('unis');
@@ -47,11 +47,11 @@ function Board({ full }) {
   const [d, setD] = useState();
 
   useEffect(() => {
-    const load = () => call(`/leaderboard?period=${period}&uni=${encodeURIComponent(uni)}&q=${encodeURIComponent(q.trim())}`).then(setD).catch(() => {});
-    const delay = q ? setTimeout(load, 180) : (load(), null);
+    const load = () => call(`/leaderboard?period=${period}&uni=${encodeURIComponent(uni)}`).then(setD).catch(() => {});
+    load();
     const t = setInterval(load, 10000);
-    return () => { if (delay) clearTimeout(delay); clearInterval(t); };
-  }, [period, uni, q]);
+    return () => clearInterval(t);
+  }, [period, uni]);
 
   const rankBadge = i => {
     const cls = i === 0 ? 'rank r1' : i === 1 ? 'rank r2' : i === 2 ? 'rank r3' : 'rank';
@@ -60,7 +60,7 @@ function Board({ full }) {
 
   const renderTable = (rows, isUni, offset = 0) => {
     if (!rows?.length) {
-      return <p className="lb-empty">{isUni ? `No ${kind.toLowerCase()} games yet. Be the first!` : 'No players ranked yet for this filter.'}</p>;
+      return <p className="lb-empty">{isUni ? `No ${kind.toLowerCase()} has reached 5 points yet.` : 'No players ranked yet for this filter.'}</p>;
     }
     return (
       <div className="table-wrap">
@@ -92,14 +92,9 @@ function Board({ full }) {
                       </>
                     ) : (
                       <>
-                        {r.avatar ? (
-                          <img className="lb-avatar" src={r.avatar} alt="" referrerPolicy="no-referrer" />
-                        ) : (
-                          <span className="lb-avatar-fallback">{String(r._id).slice(0, 1).toUpperCase()}</span>
-                        )}
+                        <span className="lb-avatar-fallback">{String(r._id).slice(0, 1).toUpperCase()}</span>
                         <div className="player-name-stack">
                           <span className="player-uname">{r._id}</span>
-                          {r.uni && <small className="player-sub-uni">{r.uni}</small>}
                         </div>
                       </>
                     )}
@@ -142,8 +137,6 @@ function Board({ full }) {
               <div className="lb-pod-av">
                 {isUni ? (
                   <Badge name={r._id} />
-                ) : r.avatar ? (
-                  <img className="lb-avatar" src={r.avatar} alt="" referrerPolicy="no-referrer" />
                 ) : (
                   <span className="lb-avatar-fallback">{String(r._id).slice(0, 1).toUpperCase()}</span>
                 )}
@@ -164,8 +157,11 @@ function Board({ full }) {
     );
   };
 
-  const uniRows = d ? d.unis.filter(r => kindOf(r._id) === kind) : [];
-  const playerRows = d ? (full ? d.players : d.players.slice(0, 10)) : [];
+  const uniRows = d ? d.unis.filter(r => kindOf(r._id) === kind && r.points >= 5) : [];
+  const rawPlayers = d?.players || [];
+  const qNorm = q.trim().toLowerCase();
+  const filteredPlayers = qNorm ? rawPlayers.filter(r => String(r._id).toLowerCase().includes(qNorm)) : rawPlayers;
+  const playerRows = full ? filteredPlayers : filteredPlayers.slice(0, 10);
 
   return (
     <section className="lb-card">
@@ -175,9 +171,9 @@ function Board({ full }) {
           <p className="lb-sub">Switch tabs to view campus or individual rankings. Click an institution to filter its players.</p>
         </div>
         <div className="pill-switch" role="group" aria-label="Time period">
-          {['all', 'week'].map(p => (
+          {['season', 'week', 'all'].map(p => (
             <button key={p} className={p === period ? 'on' : ''} onClick={() => setPeriod(p)}>
-              {p === 'all' ? 'All time' : 'Last 7 days'}
+              {p === 'season' ? 'This season' : p === 'week' ? 'Last 7 days' : 'All time'}
             </button>
           ))}
         </div>
@@ -227,7 +223,7 @@ function Board({ full }) {
               type="search"
               className="lb-search"
               aria-label="Search player"
-              placeholder="Search player name or university…"
+              placeholder="Search player name…"
               value={q}
               onChange={e => setQ(e.target.value)}
             />
@@ -306,10 +302,10 @@ function JoinModal({ unis, done, clientId }) {
   };
 
   return (
-    <div className="auth-overlay" role="dialog" aria-modal="true" aria-label="Sign in or join UniChess BD">
-      <form className="auth-modal" onSubmit={submit}>
+    <div className="db-panel join-inline">
+      <form className="auth-inline-form" onSubmit={submit}>
         <div className="auth-head">
-          <span className="db-brand-ico">♞</span>
+          <img className="db-brand-logo" src="/unichess-logo-192.png" alt="UniChess BD logo" />
           <div>
             <h2>Welcome to UniChess BD</h2>
             <p>Select your institute &amp; name to play, or sign in to your existing account.</p>
@@ -397,7 +393,7 @@ export default function App() {
     call('/universities').then(setUnis).catch(() => {});
     const loadMeta = () => {
       fetch('/api/stats').then(r => r.ok && r.json()).then(d => d && setStats(d)).catch(() => {});
-      call('/leaderboard?period=all').then(d => d?.unis && setTopUnis(d.unis)).catch(() => {});
+      call('/leaderboard?period=season').then(d => d?.unis && setTopUnis(d.unis)).catch(() => {});
     };
     loadMeta();
     const t = setInterval(loadMeta, 15000);
@@ -422,7 +418,7 @@ export default function App() {
   return <>
     <nav className="db-nav">
       <button className="db-brand" onClick={() => goPage('Play')}>
-        <span className="db-brand-ico">♞</span>
+        <img className="db-brand-logo" src="/unichess-logo-192.png" alt="UniChess BD logo" />
         <b>UniChess</b>
         <span className="db-brand-bd">BD</span>
       </button>
@@ -534,13 +530,31 @@ export default function App() {
                     onToggleSfx={toggleSfx}
                   />
                 ) : (
-                  <div className="db-panel">
-                    <h1 className="db-title">Play Campus Chess</h1>
-                    <p className="db-tagline">Every match moves your university up the board.</p>
-                  </div>
+                  <JoinModal unis={unis} done={setUser} clientId={clientId} />
                 )}
               </div>
             </div>
+
+            <header className="db-hero-banner">
+              <div>
+                <h2>Your campus is on the board.</h2>
+                <p>Win games, earn points, and take your university to number one.</p>
+              </div>
+              <img className="db-hero-logo" src="/unichess-logo-192.png" alt="" aria-hidden="true" />
+            </header>
+
+            {stats && (
+              <section className="db-stats-bar" aria-label="Live stats">
+                <div><b>{stats.online ?? 0}</b><span>Online now</span></div>
+                <div><b>{stats.games ?? 0}</b><span>Games played</span></div>
+              </section>
+            )}
+
+            <section className="db-how-card">
+              <h3>How points work</h3>
+              <p>Win: <b>3 points</b>. Draw: <b>1 point</b>. Beat someone rated 100+ higher: <b>1 extra point</b>.</p>
+              <p className="muted-sm">Checkmates count at any length. Other wins need 20 half-moves. Bot games have their own points. Repeat games against the same person earn less.</p>
+            </section>
 
             {clientId && user && !user.googleId && <Google clientId={clientId} compact />}
           </>
@@ -552,7 +566,7 @@ export default function App() {
       {page === 'Feedback' && <Feedback />}
       {page === 'Analytics' && <Admin call={call} />}
       {page === 'Profile' && user && (
-        <Profile user={user} call={call} refresh={refresh} unis={unis} others={others}>
+        <Profile user={user} call={call} refresh={refresh}>
           <div>{user.googleId ? <button onClick={() => call('/logout', {}).then(() => location.reload())}>Sign out</button> : clientId && <Google clientId={clientId} />}</div>
         </Profile>
       )}
@@ -565,8 +579,5 @@ export default function App() {
       </button>
     )}
 
-    {checkedAuth && !user && (
-      <JoinModal unis={unis} done={setUser} clientId={clientId} />
-    )}
   </>;
 }

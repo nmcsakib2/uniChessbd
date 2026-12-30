@@ -3,6 +3,9 @@ const { Schema, model } = mongoose;
 const rating = { type: Number, default: 1200 };
 export const User = model('User', new Schema({
   username: { type: String, unique: true, required: true },
+  friends: [String],
+  requests: [String],
+  banned: Boolean,
   email: String,
   googleId: { type: String, unique: true, sparse: true },
   avatar: String,
@@ -21,3 +24,5 @@ export const Tournament = model('Tournament', new Schema({ name: String, tc: Str
 const live = new Schema({ _id: String, players: [String], data: Schema.Types.Mixed }, { timestamps: true });
 live.index({ updatedAt: 1 }, { expireAfterSeconds: 7200 });
 export const Live = model('Live', live);
+export const Report = model('Report', new Schema({ by: String, against: String, game: String, reason: String }, { timestamps: true }));
+export const Hidden = model('Hidden', new Schema({ _id: String }));

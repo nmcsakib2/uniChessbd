@@ -5,6 +5,7 @@ Bangladesh Agricultural University|bau.edu.bd
 BUET|buet.ac.bd
 BRAC University|bracu.ac.bd
 University of Chittagong|cu.ac.bd
+BUTEX|butex.edu.bd
 Jahangirnagar University|juniv.edu
 Islamic University|iu.ac.bd
 Shahjalal University of Science and Technology|sust.edu

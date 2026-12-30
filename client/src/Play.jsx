@@ -49,6 +49,7 @@ const IcoFlag = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none
 const IcoDraw = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 17a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2z"/><path d="M5 12h4"/><path d="M15 12h4"/></svg>;
 const IcoMuteBell = () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>;
 const IcoBellOff = () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><line x1="1" y1="1" x2="23" y2="23"/></svg>;
+const IcoSend = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg>;
 
 const SAN_GLYPH = {
   w: { K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘' },
@@ -132,7 +133,7 @@ export default function Play({ socket, game, user, clear, stats, topUnis = [], o
   const [human, setHuman] = useState(false);
   const [sent, setSent] = useState(null);
   const [link, setLink] = useState('');
-  const [at, setAt] = useState(null), [said, setSaid] = useState(null), [muted, setMuted] = useState(false), [flipped, setFlipped] = useState(false);
+  const [at, setAt] = useState(null), [said, setSaid] = useState(null), [muted, setMuted] = useState(false), [flipped, setFlipped] = useState(false), [intro, setIntro] = useState(false), [chat, setChat] = useState('');
   const [localMuted, setLocalMuted] = useState(() => isSfxMuted());
 
   const sfxMuted = extMuted !== undefined ? extMuted : localMuted;
@@ -151,7 +152,15 @@ export default function Play({ socket, game, user, clear, stats, topUnis = [], o
   useEffect(() => { const off = () => setSeeking(''); socket.on('disconnect', off); return () => { socket.off('disconnect', off); }; }, [socket]);
   useEffect(() => { if (game?.id) window.scrollTo(0, 0); }, [game?.id]);
   useEffect(() => { const got = code => setLink(`${location.origin}/?c=${code}`); socket.on('invite', got); return () => { socket.off('invite', got); }; }, [socket]);
-  useEffect(() => { setAt(null); setSaid(null); setFlipped(false); lastTickSecRef.current = null; }, [game?.id]);
+  useEffect(() => { setAt(null); setSaid(null); setFlipped(false); setChat(''); lastTickSecRef.current = null; }, [game?.id]);
+
+  // VS intro overlay shown before the first move of a fresh game
+  useEffect(() => {
+    if (!game || game.over || game.ply !== 0) { setIntro(false); return; }
+    setIntro(true);
+    const t = setTimeout(() => setIntro(false), 2800);
+    return () => clearTimeout(t);
+  }, [game?.id]);
 
   // Shortcut messages + notification sound
   useEffect(() => {
@@ -265,7 +274,7 @@ export default function Play({ socket, game, user, clear, stats, topUnis = [], o
       socket.emit('bot', { tc: selectedTc, level });
     };
     const myGames = (user.stats?.w || 0) + (user.stats?.d || 0) + (user.stats?.l || 0);
-    const onlineCount = stats ? (stats.online === 0 ? 8 : stats.online) : '–';
+    const onlineCount = stats ? (stats.online ?? 0) : '–';
     const myRank = topUnis.findIndex(u => u._id === user.university);
 
     return (
@@ -508,6 +517,20 @@ export default function Play({ socket, game, user, clear, stats, topUnis = [], o
       {bar(flipped ? opp : me)}
     </div>
 
+    {intro && game.ply === 0 && (
+      <div className="intro" onClick={() => setIntro(false)} role="dialog" aria-label="Match starting">
+        {['w', 'b'].map(c => (
+          <div key={c} className={c}>
+            <Badge name={game.players[c].uni} />
+            <h2>{game.players[c].username}</h2>
+            <p>{game.players[c].uni}</p>
+            <b>{game.players[c].rating}</b>
+          </div>
+        ))}
+        <span>VS</span>
+      </div>
+    )}
+
     <aside className="side-panel">
       <div className="sp-head">
         <div className="sp-match">
@@ -600,6 +623,23 @@ export default function Play({ socket, game, user, clear, stats, topUnis = [], o
             {QUICK_MESSAGES.map((t, i) => (
               <button key={t} type="button" onClick={() => { playClick(); socket.emit('say', i); }}>{t}</button>
             ))}
+          </div>
+          <div className="chat">
+            <input
+              aria-label="Chat message"
+              placeholder="Say something…"
+              maxLength={60}
+              value={chat}
+              onChange={e => setChat(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter' && chat.trim()) { socket.emit('chat', chat.trim()); setChat(''); } }}
+            />
+            <button
+              type="button"
+              aria-label="Send chat message"
+              onClick={() => { if (chat.trim()) { playClick(); socket.emit('chat', chat.trim()); setChat(''); } }}
+            >
+              <IcoSend />
+            </button>
           </div>
         </div>
       )}

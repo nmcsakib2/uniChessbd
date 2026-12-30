@@ -5,15 +5,6 @@ import { Badge } from './Play.jsx';
 import './profile.css';
 
 const catOf = tc => parseInt(tc) < 3 ? 'bullet' : parseInt(tc) < 10 ? 'blitz' : 'rapid';
-const KINDS = ['University', 'College', 'Medical College', 'Polytechnic', 'School'];
-const kindOf = n => /university/i.test(n) ? 'University' : /polytechnic/i.test(n) ? 'Polytechnic' : /medical college/i.test(n) ? 'Medical College' : /college/i.test(n) ? 'College' : /school/i.test(n) ? 'School' : 'University';
-
-const DEFAULT_OTHERS = {
-  'Medical College': ['Dhaka Medical College', 'Sir Salimullah Medical College', 'Shaheed Suhrawardy Medical College', 'Chittagong Medical College', 'Rajshahi Medical College', 'Mymensingh Medical College', 'Sher-e-Bangla Medical College', 'Rangpur Medical College'],
-  Polytechnic: ['Dhaka Polytechnic Institute', 'Chittagong Polytechnic Institute', 'Rajshahi Polytechnic Institute', 'Khulna Polytechnic Institute', 'Tangail Polytechnic Institute', 'Mymensingh Polytechnic Institute', 'Bogura Polytechnic Institute', 'Barishal Polytechnic Institute'],
-  College: ['Notre Dame College', 'Dhaka College', 'Holy Cross College', 'Viqarunnisa Noon School and College', 'Rajuk Uttara Model College', 'Adamjee Cantonment College', 'Chittagong College', 'Rajshahi College'],
-  School: ['Ideal School and College', 'Motijheel Government Boys High School', 'St. Joseph Higher Secondary School', 'Rajshahi Collegiate School', 'Chittagong Collegiate School', 'Mymensingh Zilla School', 'Bindubashini Government Boys High School'],
-};
 
 function Graph({ values }) {
   if (values.length < 2) {
@@ -73,7 +64,7 @@ function Replay({ game, me, close }) {
   );
 }
 
-export default function Profile({ user, call, refresh, unis = [], others = DEFAULT_OTHERS, children }) {
+export default function Profile({ user, call, refresh, children }) {
   const [games, setGames] = useState([]);
   const [cat, setCat] = useState('blitz');
   const [watch, setWatch] = useState(null);
@@ -81,16 +72,7 @@ export default function Profile({ user, call, refresh, unis = [], others = DEFAU
   const [nameNote, setNameNote] = useState('');
   const [nameErr, setNameErr] = useState(false);
 
-  // Institution selector state
-  const [kind, setKind] = useState(() => kindOf(user.university || ''));
-  const [q, setQ] = useState('');
-  const [uni, setUni] = useState(user.university || '');
-  const [uniNote, setUniNote] = useState('');
-  const [uniErr, setUniErr] = useState(false);
-  const [savingUni, setSavingUni] = useState(false);
-
   useEffect(() => { call('/history').then(setGames).catch(() => {}); }, [user.username]);
-  useEffect(() => { setUni(user.university || ''); setKind(kindOf(user.university || '')); }, [user.university]);
 
   const { w, d, l } = user.stats;
   const total = w + d + l;
@@ -103,31 +85,6 @@ export default function Profile({ user, call, refresh, unis = [], others = DEFAU
     call('/name', { name })
       .then(() => { setNameErr(false); setNameNote('Name saved.'); refresh(); })
       .catch(e => { setNameErr(true); setNameNote(e.message); });
-  };
-
-  const list = kind === 'University' ? unis : (others[kind] || []);
-  const found = list.filter(u => u.toLowerCase().includes(q.toLowerCase()));
-  const typed = q.trim();
-  const shown = q ? found.slice(0, 10) : list.slice(0, 10);
-  if (typed.length >= 4 && !shown.some(x => x.toLowerCase() === typed.toLowerCase())) {
-    shown.push(typed);
-  }
-
-  const saveUni = () => {
-    if (!uni || uni === user.university) return;
-    setSavingUni(true);
-    setUniNote('');
-    call('/university', { university: uni })
-      .then(() => {
-        setUniErr(false);
-        setUniNote('Campus updated! New games count here.');
-        refresh();
-      })
-      .catch(e => {
-        setUniErr(true);
-        setUniNote(e.message);
-      })
-      .finally(() => setSavingUni(false));
   };
 
   return (
@@ -180,58 +137,6 @@ export default function Profile({ user, call, refresh, unis = [], others = DEFAU
             </div>
           </section>
 
-          <section className="prof-card prof-campus-card">
-            <h3>Change University / College</h3>
-            <p className="muted-sm">Choose your campus below. New games will count for your updated institution.</p>
-            <div className="kind-pills">
-              {KINDS.map(k => (
-                <button
-                  type="button"
-                  key={k}
-                  className={k === kind ? 'on' : ''}
-                  onClick={() => { setKind(k); setQ(''); }}
-                >
-                  {k}
-                </button>
-              ))}
-            </div>
-            <input
-              aria-label="Search institution"
-              placeholder={`Search or type your ${kind.toLowerCase()} name…`}
-              value={q}
-              onChange={e => setQ(e.target.value)}
-            />
-            <div className="prof-picks">
-              {shown.length === 0 ? (
-                <p className="prof-empty">Type the full name above to select it.</p>
-              ) : (
-                shown.map(u => (
-                  <button
-                    type="button"
-                    key={u}
-                    className={u === uni ? 'pick-btn on' : 'pick-btn'}
-                    onClick={() => setUni(u)}
-                  >
-                    <Badge name={u} />
-                    <span>{u}</span>
-                  </button>
-                ))
-              )}
-            </div>
-            <div className="prof-save-row">
-              <button
-                className="on"
-                disabled={savingUni || !uni || uni === user.university}
-                onClick={saveUni}
-              >
-                {savingUni ? 'Saving…' : uni === user.university ? 'Current campus' : 'Save campus'}
-              </button>
-              {uniNote && <span className={uniErr ? 'fb-note err' : 'fb-note ok'} role="status">{uniNote}</span>}
-            </div>
-          </section>
-        </div>
-
-        <div className="prof-col">
           <section className="prof-card">
             <h3>Ratings</h3>
             <div className="prof-rating-tabs">
@@ -244,7 +149,9 @@ export default function Profile({ user, call, refresh, unis = [], others = DEFAU
             </div>
             <Graph values={ratings} />
           </section>
+        </div>
 
+        <div className="prof-col">
           <section className="prof-card">
             <h3>Previous games</h3>
             {!games.length ? (

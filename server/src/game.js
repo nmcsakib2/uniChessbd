@@ -26,8 +26,9 @@ async function restore(id) {
   Object.values(g.players).filter(p => p.id !== 'bot').forEach(p => busy.set(p.id, g.id));
   arm(g); send(g); think(g);
 }
-const QUICK = ['Good luck!', 'Vai, eto valo khelen?', 'Checkmate miss!', 'Nice move 👏', 'Ektu taratari vai 😅', 'Oops!', 'Good game 🤝', 'Abar khelben?'];
-const invites = new Map();
+const QUICK = ['Good luck!', 'Vai, eto valo khelen?', 'Checkmate miss!', 'Nice move', 'Ektu taratari vai', 'Oops!', 'Good game', 'Abar khelben?'];
+const invites = new Map(), last = new Map();
+export const banned = new Set();
 export const online = () => io ? new Set([...io.sockets.sockets.values()].map(s => s.data.id)).size : 0;
 
 function clocks(g) {
@@ -35,7 +36,7 @@ function clocks(g) {
   if (g.turnStart) c[g.chess.turn()] = Math.max(0, c[g.chess.turn()] - (Date.now() - g.turnStart));
   return c;
 }
-const view = g => ({ id: g.id, tc: g.tc, fen: g.chess.fen(), players: g.players, clock: clocks(g), turn: g.chess.turn(), running: !!g.turnStart && !g.over, ply: g.chess.history().length, moves: g.chess.history(), last: g.chess.history({ verbose: true }).slice(-1).map(h => [h.from, h.to])[0], bot: !!g.bot, offer: g.offer, over: g.over, result: g.result, reason: g.reason });
+const view = g => ({ id: g.id, tc: g.tc, fen: g.chess.fen(), players: g.players, clock: clocks(g), turn: g.chess.turn(), running: !!g.turnStart && !g.over, ply: g.chess.history().length, same: !g.bot && g.players.w.uni === g.players.b.uni, moves: g.chess.history(), last: g.chess.history({ verbose: true }).slice(-1).map(h => [h.from, h.to])[0], bot: !!g.bot, offer: g.offer, over: g.over, result: g.result, reason: g.reason });
 const send = g => ['w', 'b'].forEach(c => io.to(g.players[c].id).emit('game', { ...view(g), pre: g.pre[c] }));
 
 function arm(g) {
@@ -56,6 +57,7 @@ async function end(g, winner, reason) {
   Object.assign(g, { over: true, result: winner, reason, offer: null });
   clearTimeout(g.timer);
   games.delete(g.id);
+  [g.players.w, g.players.b].forEach(p => last.set(p.id, g));
   Live.deleteOne({ _id: g.id }).catch(() => {});
   ['w', 'b'].forEach(c => busy.delete(g.players[c].id));
   send(g);
@@ -64,7 +66,7 @@ async function end(g, winner, reason) {
     const { w, b } = g.players, cat = TC[g.tc];
     const recent = await Game.countDocuments({ players: { $all: [w.id, b.id] }, createdAt: { $gte: new Date(Date.now() - 864e5) } });
     // anti-farming: short games earn nothing; repeat opponents earn less
-    const factor = g.bot ? (recent < 10 ? 1 : 0) : g.chess.history().length < 20 && reason !== 'checkmate' ? 0 : recent < 3 ? 1 : recent < 5 ? 0.5 : 0;
+    const factor = g.bot ? (recent < 10 ? 1 : 0) : w.uni === b.uni ? 0 : g.chess.history().length < 20 && reason !== 'checkmate' ? 0 : recent < 3 ? 1 : recent < 5 ? 0.5 : 0;
     const sides = [];
     for (const [me, op, color] of [[w, b, 'w'], [b, w, 'b']]) {
       if (me.id === 'bot') continue;
@@ -110,32 +112,52 @@ function score(x) {
   }));
   return s;
 }
+// Uses chess.js internals (much faster than its public API), so chess.js is pinned in package.json.
 function search(x, depth, alpha, beta) {
   if (depth <= 0) return score(x);
-  const moves = x.moves(); // SAN strings: much faster than verbose moves
+  const moves = x._moves();
   if (!moves.length) return x.inCheck() ? -100000 - depth : 0;
-  for (const m of moves.sort((a, b) => b.includes('x') - a.includes('x'))) {
-    x.move(m); const v = x.isCheckmate() ? 1e6 : -search(x, depth - 1, -beta, -alpha); x.undo();
+  for (const m of moves.sort((a, b) => !!b.captured - !!a.captured)) {
+    x._makeMove(m); const v = -search(x, depth - 1, -beta, -alpha); x._undoMove();
     if (v >= beta) return beta;
     alpha = Math.max(alpha, v);
   }
   return alpha;
 }
+
+// common openings, so bot games don't all start the same way
+const OPENINGS = ['e4 e5 Nf3 Nc6 Bc4 Bc5', 'e4 e5 Nf3 Nc6 Bb5 a6', 'e4 c5 Nf3 d6 d4 cxd4', 'e4 c5 Nc3 Nc6 g3 g6', 'e4 e6 d4 d5 Nc3 Nf6', 'e4 c6 d4 d5 e5 Bf5', 'e4 d5 exd5 Qxd5 Nc3 Qa5',
+  'd4 d5 c4 e6 Nc3 Nf6', 'd4 d5 Bf4 Nf6 e3 c5', 'd4 Nf6 c4 g6 Nc3 Bg7', 'd4 Nf6 c4 e6 Nf3 b6', 'c4 e5 Nc3 Nf6 g3 d5', 'Nf3 d5 g3 Nf6 Bg2 c6'].map(l => l.split(' '));
+const shuffle = list => list.map(v => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
+
 function think(g) {
   const c = g.chess.turn();
   if (g.over || g.players[c].id !== 'bot') return;
   setTimeout(() => {
     if (g.over) return;
     const x = g.chess, level = g.players[c].username.split(' ')[0];
-    let best, top = -Infinity;
-    const until = Date.now() + 300; // don't stall other games
-    for (const m of x.moves({ verbose: true }).sort((a, b) => !!b.captured - !!a.captured)) {
-      if (best && Date.now() > until) break;
+    const played = x.history(), legal = x.moves({ verbose: true });
+    const lines = OPENINGS.filter(l => l.length > played.length && played.every((m, k) => l[k] === m));
+    const book = lines.length && legal.find(m => m.san === shuffle(lines)[0][played.length]);
+    if (book) return apply(g, c, book);
+    const history = x.history({ verbose: true }), seen = new Set(history.map(h => h.after.split(' ')[0])), mine = history.at(-2);
+    const scored = [], until = Date.now() + 300; // don't stall other games
+    // shuffle first: if time runs out, it isn't always the same moves that get looked at
+    for (const m of shuffle(legal).sort((a, b) => !!b.captured - !!a.captured)) {
+      if (scored.length && Date.now() > until) break;
       x.move(m);
-      const v = -search(x, level === 'Hard' ? 2 : level === 'Medium' ? 1 : 0, -Infinity, Infinity) + Math.random() * (level === 'Easy' ? 250 : 15);
+      let v = x.isCheckmate() ? 1e6 : -search(x, level === 'Hard' ? 2 : level === 'Medium' ? 1 : 0, -Infinity, Infinity);
       x.undo();
-      if (v > top) [top, best] = [v, m];
+      if (/[kqr]/.test(m.piece) && played.length < 20 && !m.captured && !m.san.startsWith('O')) v -= 40;
+      if (m.san.startsWith('O')) v += 50;
+      if (m.piece === 'p') v += 8;
+      if ((m.piece === 'n' || m.piece === 'b') && /[18]/.test(m.from[1])) v += 30; // develop pieces
+      if (mine && m.from === mine.to && !m.captured) v -= 25; // same piece twice
+      if (seen.has(m.after.split(' ')[0])) v -= 70; // shuffling back and forth
+      scored.push({ m, v });
     }
+    const top = Math.max(...scored.map(s => s.v)), margin = { Easy: 150, Medium: 40, Hard: 20 }[level];
+    const best = shuffle(scored.filter(s => s.v >= top - margin))[0].m;
     apply(g, c, best);
   }, g.tc === '1+0' ? 500 : 700 + Math.random() * 1800); // natural pace
 }
@@ -175,9 +197,11 @@ function match() {
 export function attach(server) {
   io = server;
   setInterval(match, 1000);
+  User.find({ banned: true }).distinct('_id').then(ids => ids.forEach(i => banned.add(String(i)))).catch(e => console.error(e));
   io.on('connection', socket => {
     const id = socket.data.id;
     socket.join(id);
+    socket.use((packet, next) => banned.has(id) ? socket.emit('notice', 'This account has been banned.') : next());
     const mine = () => games.get(busy.get(id));
     (async () => {
       if (!mine()) await restore(id);
@@ -233,13 +257,46 @@ export function attach(server) {
         if (u && !mine()) startBot({ id, username: u.username, uni: u.university, rating: u.ratings[TC[o.tc]] }, o.tc, o.level);
       } catch (e) { console.error(e); }
     });
-    let lastSaid = 0;
-    socket.on('say', i => {
-      // fixed phrases only, so nobody can type abuse
-      const g = mine() || socket.data.last;
-      if (!g || g.bot || !QUICK[i] || Date.now() - lastSaid < 3000) return;
+    // quick phrases and short chat. Nothing is stored, so it costs no database space.
+    let lastSaid = 0, count = 0, countFor;
+    const speak = text => {
+      const g = mine() || last.get(id);
+      if (!g || g.bot || Date.now() - lastSaid < 2000) return;
+      if (countFor !== g.id) [countFor, count] = [g.id, 0];
+      if (++count > 15) return socket.emit('notice', 'Message limit reached for this game.');
       lastSaid = Date.now();
-      for (const p of [g.players.w, g.players.b]) io.to(p.id).emit('said', { game: g.id, from: g.players.w.id === id ? 'w' : 'b', text: QUICK[i] });
+      for (const p of [g.players.w, g.players.b]) io.to(p.id).emit('said', { game: g.id, from: g.players.w.id === id ? 'w' : 'b', text });
+    };
+    socket.on('say', i => QUICK[i] && speak(QUICK[i]));
+    socket.on('chat', t => {
+      const text = String(t ?? '').trim().slice(0, 60);
+      if (text && !/https?:|www\.|\.com/i.test(text)) speak(text);
+    });
+    const fresh = async (uid, tc) => {
+      const u = await User.findById(uid);
+      return u && !banned.has(uid) && { id: uid, username: u.username, uni: u.university, rating: u.ratings[TC[tc]] };
+    };
+    socket.on('rematch', async () => {
+      try {
+        const g = last.get(id);
+        if (!g || mine()) return;
+        const mineWas = g.players.w.id === id ? 'w' : 'b', opp = g.players[mineWas === 'w' ? 'b' : 'w'];
+        if (g.bot) { const p = await fresh(id, g.tc); return p && !mine() && startBot(p, g.tc, opp.username.split(' ')[0].toLowerCase()); }
+        (g.again ||= new Set()).add(id);
+        if (!g.again.has(opp.id)) return io.to(opp.id).emit('rematch', g.id);
+        const [a, b] = await Promise.all([fresh(id, g.tc), fresh(opp.id, g.tc)]);
+        if (a && b && !mine() && !busy.has(opp.id) && io.sockets.adapter.rooms.has(opp.id)) mineWas === 'w' ? start(b, a, g.tc) : start(a, b, g.tc); // swap colours
+      } catch (e) { console.error(e); }
+    });
+    socket.on('challenge', async o => {
+      try {
+        const u = await User.findById(id);
+        if (!Object.hasOwn(TC, o?.tc) || !u?.friends.includes(o.to) || mine()) return;
+        if (!io.sockets.adapter.rooms.has(o.to)) return socket.emit('notice', 'Your friend is offline right now.');
+        const code = randomUUID().slice(0, 8);
+        invites.set(code, { host: id, tc: o.tc, at: Date.now() });
+        io.to(o.to).emit('challenged', { code, tc: o.tc, name: u.username });
+      } catch (e) { console.error(e); }
     });
     socket.on('premove', m => {
       const g = mine(); if (!g) return;
