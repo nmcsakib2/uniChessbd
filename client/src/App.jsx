@@ -60,7 +60,7 @@ function Google({ clientId, onNeed }) {
     const s = Object.assign(document.createElement('script'), { src: 'https://accounts.google.com/gsi/client', onload: draw });
     document.head.append(s);
   }, [clientId]);
-  return <div className="google"><p>Sign in with your university email (optional, no gmail.com).</p><div ref={box} />{err && <p role="alert">{err}</p>}</div>;
+  return <div className="google"><p>Sign in with your email To Review your games and see the ratings. (optional).</p><div ref={box} />{err && <p role="alert">{err}</p>}</div>;
 }
 
 function Join({ unis, done, clientId }) {
@@ -75,7 +75,7 @@ function Join({ unis, done, clientId }) {
   return <form className="join" onSubmit={submit}>
     <h2>Where do you study?</h2>
     {['University', 'College', 'Medical College', 'Polytechnic', 'School'].map(k => <button type="button" key={k} className={k === kind ? 'on' : ''} onClick={() => { setKind(k); setQ(''); setUni(''); }}>{k} student</button>)}
-    <p>Not listed? Search its full name, including “{kind}”, then tap it to add.</p>
+    <h3>Not listed? Search its full name, including “{kind}”, then tap it to add.</h3>
     {clientId && !cred && <Google clientId={clientId} onNeed={setCred} />}
     {cred && <p role="status">We couldn’t tell your university from that email. Choose it below.</p>}
     <input aria-label="Search" placeholder={`Search ${kind.toLowerCase()} name`} value={q} onChange={e => setQ(e.target.value)} />
