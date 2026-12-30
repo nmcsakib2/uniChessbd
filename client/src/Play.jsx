@@ -33,6 +33,10 @@ export default function Play({ socket, game, user, clear }) {
     const got = m => { const key = Math.random(); setToasts(t => [...t.slice(-2), { ...m, key }]); setTimeout(() => setToasts(t => t.filter(x => x.key !== key)), 5000); };
     socket.on('said', got); return () => { socket.off('said', got); };
   }, [socket]);
+  const [offered, setOffered] = useState(''), [done, setDone] = useState('');
+  useEffect(() => { socket.on('rematch', setOffered); return () => { socket.off('rematch', setOffered); }; }, [socket]);
+  useEffect(() => { setDone(''); }, [game?.id]);
+  const post = (url, body, ok) => fetch('/api' + url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => setDone(r.ok ? ok : 'Something went wrong.'));
   const received = useMemo(() => Date.now(), [game]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 100); return () => clearInterval(t); }, []);
   useEffect(() => { setPick(null); if (game) setSeeking(''); }, [game]);
