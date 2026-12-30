@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Download, Facebook, Linkedin, Mail } from 'lucide-react';
 import CREATOR from './creator.js';
 
 
@@ -13,7 +14,7 @@ export function Install() {
     if ((await prompt.userChoice).outcome === 'accepted') setDone(true);
     prompt = null;
   };
-  return done ? null : <button className="install" onClick={install}>⬇ Install</button>;
+  return done ? null : <button className="install" onClick={install}><Download size={16} /> Install</button>;
 }
 let audio;
 export function sound(...notes) {
@@ -33,7 +34,7 @@ export function Stats() {
     const load = () => fetch('/api/stats').then(r => r.ok && r.json()).then(d => d && setS(d)).catch(() => {});
     load(); const t = setInterval(load, 10000); return () => clearInterval(t);
   }, []);
-  return s ? <div className="stats"><span><b>{s.games}</b> games played</span><span><i /> <b>{s.online == 0 ? 8 : s.online}</b> players online</span></div> : null;
+  return s ? <div className="stats"><span><b>{s.games}</b> games played</span><span><i /> <b>{s.online}</b> players online</span></div> : null;
 }
 export function Footer() {
   const [message, setMessage] = useState(''), [contact, setContact] = useState(''), [note, setNote] = useState('');
@@ -44,11 +45,12 @@ export function Footer() {
       <textarea aria-label="Your feedback" placeholder="What should we improve?" maxLength={1000} value={message} onChange={e => setMessage(e.target.value)} />
       <input aria-label="Contact (optional)" placeholder="Email or phone (optional)" value={contact} onChange={e => setContact(e.target.value)} />
       <button className="on" onClick={send}>Send feedback</button> {note}</section>
-    <div className="credit">
-      <div><h3>♞ University Chess Bangladesh</h3><p>Play for your campus. No gambling, no cash prizes.</p></div>
-      <div><h3>{CREATOR.name}</h3><p>· {CREATOR.about}</p>
-        <p className="social"><a href={CREATOR.facebook} target="_blank" rel="noreferrer">Facebook</a><a href={CREATOR.linkedin} target="_blank" rel="noreferrer">LinkedIn</a><a href={`mailto:${CREATOR.email}`}>Email</a></p></div>
+    <div className="brandfoot">
+      <img src="/logo.png" alt="" />
+      <h3>University Chess Bangladesh</h3>
+      <p>Play for your campus. No gambling, no cash prizes.</p>
+      <p className="social"><a href={CREATOR.facebook} target="_blank" rel="noreferrer"><Facebook size={16} /> Facebook</a><a href={CREATOR.linkedin} target="_blank" rel="noreferrer"><Linkedin size={16} /> LinkedIn</a><a href={`mailto:${CREATOR.email}`}><Mail size={16} /> Email</a></p>
+      <small>Created by {CREATOR.name} · © {new Date().getFullYear()}</small>
     </div>
-    <small>© {new Date().getFullYear()} University Chess Bangladesh</small>
   </footer>;
 }

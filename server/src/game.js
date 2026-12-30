@@ -26,7 +26,7 @@ async function restore(id) {
   Object.values(g.players).filter(p => p.id !== 'bot').forEach(p => busy.set(p.id, g.id));
   arm(g); send(g); think(g);
 }
-const QUICK = ['Good luck!', 'Vai, eto valo khelen?', 'Checkmate miss!', 'Nice move 👏', 'Ektu taratari vai 😅', 'Oops!', 'Good game 🤝', 'Abar khelben?'];
+const QUICK = ['Good luck!', 'Vai, eto valo khelen?', 'Checkmate miss!', 'Nice move', 'Ektu taratari vai', 'Oops!', 'Good game', 'Abar khelben?'];
 const invites = new Map(), last = new Map();
 export const banned = new Set();
 export const online = () => io ? new Set([...io.sockets.sockets.values()].map(s => s.data.id)).size : 0;
@@ -257,13 +257,20 @@ export function attach(server) {
         if (u && !mine()) startBot({ id, username: u.username, uni: u.university, rating: u.ratings[TC[o.tc]] }, o.tc, o.level);
       } catch (e) { console.error(e); }
     });
-    let lastSaid = 0;
-    socket.on('say', i => {
-      // fixed phrases only, so nobody can type abuse
-      const g = mine() || socket.data.last;
-      if (!g || g.bot || !QUICK[i] || Date.now() - lastSaid < 3000) return;
+    // quick phrases and short chat. Nothing is stored, so it costs no database space.
+    let lastSaid = 0, count = 0, countFor;
+    const speak = text => {
+      const g = mine() || last.get(id);
+      if (!g || g.bot || Date.now() - lastSaid < 2000) return;
+      if (countFor !== g.id) [countFor, count] = [g.id, 0];
+      if (++count > 15) return socket.emit('notice', 'Message limit reached for this game.');
       lastSaid = Date.now();
-      for (const p of [g.players.w, g.players.b]) io.to(p.id).emit('said', { game: g.id, from: g.players.w.id === id ? 'w' : 'b', text: QUICK[i] });
+      for (const p of [g.players.w, g.players.b]) io.to(p.id).emit('said', { game: g.id, from: g.players.w.id === id ? 'w' : 'b', text });
+    };
+    socket.on('say', i => QUICK[i] && speak(QUICK[i]));
+    socket.on('chat', t => {
+      const text = String(t ?? '').trim().slice(0, 60);
+      if (text && !/https?:|www\.|\.com/i.test(text)) speak(text);
     });
     const fresh = async (uid, tc) => {
       const u = await User.findById(uid);

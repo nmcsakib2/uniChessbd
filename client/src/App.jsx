@@ -40,17 +40,17 @@ function Board({ full }) {
     const top = 3, rest = full ? rows.slice(top) : [];
     return <>{<Podium rows={rows.slice(0, 3)} isUni={isUni} onPick={setUni} />}
       {rest.length > 0 && <table><thead><tr><th>#</th><th>{isUni ? 'Institution' : 'Player'}</th><th>Points</th><th>Win %</th>{isUni && <th>Active</th>}</tr></thead><tbody>
-        {rest.map((r, i) => <tr key={r._id} onClick={isUni ? () => setUni(r._id) : undefined}><td>{i + top + 1}</td><td>{r._id}{r._id === 'Sakib' && ' 🛡️ Admin'}</td><td>{r.points}</td><td>{Math.round(100 * r.wins / r.games)}</td>{isUni && <td>{r.members.length}</td>}</tr>)}
+        {rest.map((r, i) => <tr key={r._id} onClick={isUni ? () => setUni(r._id) : undefined}><td>{i + top + 1}</td><td>{r._id}{r._id === 'Sakib' && <span className="admin">Admin</span>}</td><td>{r.points}</td><td>{Math.round(100 * r.wins / r.games)}</td>{isUni && <td>{r.members.length}</td>}</tr>)}
       </tbody></table>}</>;
   };
   return <section>
     <h2>University ranking</h2>
     {['season', 'week', 'all'].map(p => <button key={p} className={p === period ? 'on' : ''} onClick={() => setPeriod(p)}>{{ season: 'This season', week: 'Last 7 days', all: 'All time' }[p]}</button>)}
     {!d ? <p>Loading…</p> : ['University', 'College', 'Medical College', 'Polytechnic', 'School'].map(k => {
-      const rows = d.unis.filter(r => kindOf(r._id) === k);
-      return <div key={k}>{k !== 'University' && <h2>{k} ranking</h2>}{rows.length ? table(rows, true) : <p>No {k.toLowerCase()} games yet. Be the first.</p>}</div>;
+      const rows = d.unis.filter(r => kindOf(r._id) === k && r.points >= 5);
+      return <div key={k}>{k !== 'University' && <h2>{k} ranking</h2>}{rows.length ? table(rows, true) : <p>No {k.toLowerCase()} has reached 5 points yet.</p>}</div>;
     })}
-    {full && champs.length > 0 && <><h2>Past champions</h2>{champs.map(c => <p key={c._id}>🏆 {c._id}: <b>{c.uni}</b> ({c.points} points)</p>)}</>}
+    {full && champs.length > 0 && <><h2>Past champions</h2>{champs.map(c => <p key={c._id}>{c._id}: <b>{c.uni}</b> ({c.points} points)</p>)}</>}
     {full && d && <><h2>Top players{uni && `: ${uni}`}</h2>{uni && <button onClick={() => setUni('')}>Show all universities</button>}{table(d.players)}</>}
   </section>;
 }
@@ -112,12 +112,12 @@ export default function App() {
     return () => { socket.off(); socket.disconnect(); setGame(null); };
   }, [user?._id]);
   return <>
-    <nav><b>♞<span> University Chess Bangladesh</span></b>{['Play', 'Leaderboard', 'Tournaments', ...(user ? ['Profile'] : []), ...(user?.email === 'st25013@mbstu.ac.bd' ? ['Analytics'] : [])].map(p => <button key={p} className={p === page ? 'on' : ''} onClick={() => setPage(p)}>{p}</button>)}<Install />{user?.avatar && <img className="navpic" src={user.avatar} alt="Your profile" title={user.username} referrerPolicy="no-referrer" onClick={() => setPage('Profile')} />}</nav>
+    <nav><b><img className="brand" src="/logo.png" alt="University Chess Bangladesh" /><span> University Chess Bangladesh</span></b>{['Play', 'Leaderboard', 'Tournaments', ...(user ? ['Profile'] : []), ...(user?.email === 'st25013@mbstu.ac.bd' ? ['Analytics'] : [])].map(p => <button key={p} className={p === page ? 'on' : ''} onClick={() => setPage(p)}>{p}</button>)}<Install />{user?.avatar && <img className="navpic" src={user.avatar} alt="Your profile" title={user.username} referrerPolicy="no-referrer" onClick={() => setPage('Profile')} />}</nav>
     <Banner socket={socket} playing={!!game} />
     {page === 'Play' && !game && <Floaters />}
     <main>
       {page === 'Play' && <>
-        {!game && <header className="hero"><div><h1>Your campus is on the board.</h1><p>Win games, earn points, take your university to number one.</p></div><div className="tile" aria-hidden="true">♞</div></header>}
+        {!game && <header className="hero"><div><h1>Your campus is on the board.</h1><p>Win games, earn points, take your university to number one.</p></div><img className="tile" src="/logo.png" alt="" /></header>}
         {!game && <Stats />}
         {user ? <Play socket={socket} game={game} user={user} clear={() => setGame(null)} /> : <Join unis={unis} done={setUser} clientId={clientId} />}
         {!game && clientId && user && !user.googleId && <Google clientId={clientId} />}

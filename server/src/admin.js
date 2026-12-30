@@ -24,7 +24,10 @@ export function mount(api, verify, h) {
     announce(text);
     res.json({});
   }));
-  api.get('/tournaments', h(async (req, res) => res.json(await Tournament.find().sort({ createdAt: -1 }).limit(20).lean())));
+  api.get('/tournaments', h(async (req, res) => {
+    await Tournament.deleteMany({ endsAt: null, createdAt: { $lt: new Date(Date.now() - 3600000) } }); // never started
+    res.json(await Tournament.find().sort({ createdAt: -1 }).limit(20).lean());
+  }));
   api.post('/tournaments', h(async (req, res) => {
     const u = await me(req), name = String(req.body.name ?? '').trim(), tc = String(req.body.tc);
     if (!u || name.length < 3 || name.length > 50 || !['1+1', '3+2', '10+2', '10+5'].includes(tc)) return res.status(400).json({ error: 'Join first, then give a name of 3-50 characters.' });
