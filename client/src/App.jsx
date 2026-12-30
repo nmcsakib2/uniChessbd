@@ -4,6 +4,8 @@ import Play, { Badge } from './Play.jsx';
 import { Stats, Footer, Install } from './Extras.jsx';
 import Tournaments from './Tournaments.jsx';
 import Admin from './Admin.jsx';
+import Profile from './Profile.jsx';
+import Banner from './Banner.jsx';
 import Floaters from './Floaters.jsx';
 
 // Vercel only forwards polling; Render uses a faster WebSocket
@@ -68,12 +70,12 @@ function Join({ unis, done, clientId }) {
   const found = all.filter(u => u.toLowerCase().includes(q.toLowerCase()));
   const typed = q.trim();
   const shown = q ? found.slice(0, 8) : kind === 'University' ? popular : all;
-  if (kind !== 'University' && typed.length >= 4 && kindOf(typed) === kind && !found.includes(typed)) shown.push(typed);
+  if (typed.length >= 4 && new RegExp(kind, 'i').test(typed) && kindOf(typed) === kind && !found.includes(typed)) shown.push(typed);
   const submit = e => { e.preventDefault(); (cred ? call('/google', { credential: cred, university: uni, username: name }).then(() => location.reload()) : call('/join', { university: uni, username: name }).then(done)).catch(x => setErr(x.message)); };
   return <form className="join" onSubmit={submit}>
     <h2>Where do you study?</h2>
     {['University', 'College', 'Medical College', 'Polytechnic', 'School'].map(k => <button type="button" key={k} className={k === kind ? 'on' : ''} onClick={() => { setKind(k); setQ(''); setUni(''); }}>{k} student</button>)}
-    {kind !== 'University' && <p>Not listed? Type the full name, including “{kind}”.</p>}
+    <p>Not listed? Search its full name, including “{kind}”, then tap it to add.</p>
     {clientId && !cred && <Google clientId={clientId} onNeed={setCred} />}
     {cred && <p role="status">We couldn’t tell your university from that email. Choose it below.</p>}
     <input aria-label="Search" placeholder={`Search ${kind.toLowerCase()} name`} value={q} onChange={e => setQ(e.target.value)} />
@@ -101,7 +103,8 @@ export default function App() {
     return () => { socket.off(); socket.disconnect(); setGame(null); };
   }, [user?._id]);
   return <>
-    <nav><b>♞<span> University Chess Bangladesh</span></b>{['Play', 'Leaderboard', 'Universities', 'Tournaments', ...(user ? ['Profile'] : []), ...(user?.email === 'st25013@mbstu.ac.bd' ? ['Analytics'] : [])].map(p => <button key={p} className={p === page ? 'on' : ''} onClick={() => setPage(p)}>{p}</button>)}<Install />{user?.avatar && <img className="navpic" src={user.avatar} alt="Your profile" title={user.username} referrerPolicy="no-referrer" onClick={() => setPage('Profile')} />}</nav>
+    <nav><b>♞<span> University Chess Bangladesh</span></b>{['Play', 'Leaderboard', 'Tournaments', ...(user ? ['Profile'] : []), ...(user?.email === 'st25013@mbstu.ac.bd' ? ['Analytics'] : [])].map(p => <button key={p} className={p === page ? 'on' : ''} onClick={() => setPage(p)}>{p}</button>)}<Install />{user?.avatar && <img className="navpic" src={user.avatar} alt="Your profile" title={user.username} referrerPolicy="no-referrer" onClick={() => setPage('Profile')} />}</nav>
+    <Banner socket={socket} playing={!!game} />
     {page === 'Play' && !game && <Floaters />}
     <main>
       {page === 'Play' && <>
@@ -113,16 +116,11 @@ export default function App() {
         {!game && <section><h2>How points work</h2><p>Win: 3 points. Draw: 1. Beat someone rated 100+ higher: 1 extra.</p><p>Checkmates count at any length. Other wins need 20 half-moves. Bot games have their own points. Repeat games against the same person earn less.</p></section>}
       </>}
       {page === 'Leaderboard' && <Board full />}
-      {page === 'Universities' && <section><h2>Universities</h2>{unis.map(u => <p key={u}><Badge name={u} /> {u}</p>)}</section>}
       {page === 'Tournaments' && <Tournaments user={user} socket={socket} call={call} />}
       {page === 'Analytics' && <Admin call={call} />}
-      {page === 'Profile' && user && <section>
-        <h2><Badge name={user.username} /> {user.username}</h2>
-        {user.avatar && <img className="avatar" src={user.avatar} alt="" referrerPolicy="no-referrer" />}<p>{user.university}</p>
-        {user.googleId ? <button onClick={() => call('/logout', {}).then(() => location.reload())}>Sign out</button> : clientId && <Google clientId={clientId} />}
-        <p>Bullet {user.ratings.bullet}, Blitz {user.ratings.blitz}, Rapid {user.ratings.rapid}</p>
-        <p>{user.stats.w} wins, {user.stats.d} draws, {user.stats.l} losses</p>
-      </section>}
+      {page === 'Profile' && user && <Profile user={user} call={call} refresh={refresh}>
+        <div>{user.googleId ? <button onClick={() => call('/logout', {}).then(() => location.reload())}>Sign out</button> : clientId && <Google clientId={clientId} />}</div>
+      </Profile>}
       {!game && <Footer />}
     </main>
   </>;

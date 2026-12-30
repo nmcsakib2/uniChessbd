@@ -1,14 +1,15 @@
 import { Router } from 'express';
 import { OAuth2Client } from 'google-auth-library';
 import rateLimit from 'express-rate-limit';
-import { online } from './game.js';
+import { online, latest } from './game.js';
 import jwt from 'jsonwebtoken';
 import { User, Game, Feedback } from './models.js';
 import { mount } from './admin.js';
+import { profile } from './profile.js';
 import unis, { detect } from './universities.js';
 
 // universities come from the list; school and college names may be typed
-const allowed = n => unis.includes(n) || /^(?=.*\b(school|college|polytechnic)\b)(?!.*university)[a-z0-9 .,'&()-]{4,60}$/i.test(n);
+const allowed = n => unis.includes(n) || /^(?=.*\b(school|college|polytechnic|university)\b)[a-z0-9 .,'&()-]{4,60}$/i.test(n);
 export const verify = t => { try { return jwt.verify(t, process.env.JWT_SECRET).id; } catch { return null; } };
 const opts = () => ({ httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', maxAge: 365 * 864e5 });
 const h = fn => (req, res) => fn(req, res).catch(e => { console.error(e); res.status(500).json({ error: 'Server error' }); });
@@ -56,7 +57,8 @@ api.post('/google', h(async (req, res) => {
 }));
 api.post('/logout', (req, res) => res.clearCookie('token', opts()).json({}));
 mount(api, verify, h);
-api.get('/stats', h(async (req, res) => res.json({ games: await Game.estimatedDocumentCount(), online: online() })));
+profile(api, verify, h);
+api.get('/stats', h(async (req, res) => res.json({ games: await Game.estimatedDocumentCount(), online: online(), notice: latest() })));
 api.post('/feedback', rateLimit({ windowMs: 3600000, limit: 20 }), h(async (req, res) => {
   const message = String(req.body.message ?? '').trim().slice(0, 1000);
   if (message.length < 5) return res.status(400).json({ error: 'Too short' });

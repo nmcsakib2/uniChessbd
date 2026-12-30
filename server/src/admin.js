@@ -1,5 +1,5 @@
 import { User, Game, Feedback, Tournament } from './models.js';
-import { online } from './game.js';
+import { online, announce } from './game.js';
 const ADMIN = (process.env.ADMIN_EMAIL || 'st25013@mbstu.ac.bd').toLowerCase();
 
 export function mount(api, verify, h) {
@@ -18,6 +18,12 @@ export function mount(api, verify, h) {
       daily: daily.sort((a, b) => a._id.localeCompare(b._id)), controls, places, feedback });
   }));
 
+  api.post('/broadcast', h(async (req, res) => {
+    const u = await me(req), text = String(req.body.text ?? '').trim().slice(0, 200);
+    if (!u?.googleId || u.email !== ADMIN || !text) return res.status(403).json({ error: 'Admins only.' });
+    announce(text);
+    res.json({});
+  }));
   api.get('/tournaments', h(async (req, res) => res.json(await Tournament.find().sort({ createdAt: -1 }).limit(20).lean())));
   api.post('/tournaments', h(async (req, res) => {
     const u = await me(req), name = String(req.body.name ?? '').trim(), tc = String(req.body.tc);

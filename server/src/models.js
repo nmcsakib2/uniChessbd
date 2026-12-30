@@ -12,8 +12,12 @@ export const User = model('User', new Schema({
 }, { timestamps: true }));
 export const Game = model('Game', new Schema({
   players: [String], tc: String, pgn: String, reason: String,
-  sides: [{ _id: false, user: String, username: String, uni: String, score: Number, points: Number }]
+  sides: [{ _id: false, user: String, username: String, uni: String, score: Number, points: Number, rating: Number }]
 }, { timestamps: true }));
 export const Feedback = model('Feedback', new Schema({ message: String, contact: String }, { timestamps: true }));
 export const Tournament = model('Tournament', new Schema({ name: String, tc: String, host: String, hostName: String, endsAt: Date,
   players: [{ _id: false, user: String, name: String, uni: String, score: { type: Number, default: 0 }, games: { type: Number, default: 0 } }] }, { timestamps: true }));
+// games in progress, so a server restart or update doesn't lose them
+const live = new Schema({ _id: String, players: [String], data: Schema.Types.Mixed }, { timestamps: true });
+live.index({ updatedAt: 1 }, { expireAfterSeconds: 7200 });
+export const Live = model('Live', live);

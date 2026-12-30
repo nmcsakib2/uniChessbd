@@ -1,10 +1,32 @@
 import { Chess } from 'chess.js';
 import { randomUUID } from 'crypto';
-import { User, Game, Tournament } from './models.js';
+import { User, Game, Tournament, Live } from './models.js';
 
 const TC = { '1+1': 'bullet', '3+2': 'blitz', '10+2': 'rapid', '10+5': 'rapid' };
 const queue = new Map(), games = new Map(), busy = new Map();
 let io;
+let notice = { text: '', at: 0 };
+export const latest = () => Date.now() - notice.at < 600000 ? notice.text : '';
+export const announce = text => { notice = { text, at: Date.now() }; io.emit('announce', text); };
+
+function save(g) {
+  if (g.over) return;
+  const { tc, inc, players, clock, turnStart, offer, pre, tid, bot } = g;
+  Live.updateOne({ _id: g.id }, { players: [players.w.id, players.b.id], data: { tc, inc, players, clock, running: !!turnStart, offer, pre, tid, bot, pgn: g.chess.pgn() } }, { upsert: true })
+    .then(() => g.over && Live.deleteOne({ _id: g.id })).catch(e => console.error('live save', e.message));
+}
+async function restore(id) {
+  const doc = await Live.findOne({ players: id }).lean();
+  if (!doc || busy.has(id) || games.has(doc._id)) return;
+  const { pgn, running, ...d } = doc.data, chess = new Chess();
+  if (pgn) chess.loadPgn(pgn);
+  // downtime is not charged to either clock
+  const g = { offer: null, pre: { w: [], b: [] }, ...d, id: doc._id, chess, turnStart: running ? Date.now() : null };
+  games.set(g.id, g);
+  Object.values(g.players).filter(p => p.id !== 'bot').forEach(p => busy.set(p.id, g.id));
+  arm(g); send(g); think(g);
+}
+const QUICK = ['Good luck!', 'Vai, eto valo khelen?', 'Checkmate miss!', 'Nice move 👏', 'Ektu taratari vai 😅', 'Oops!', 'Good game 🤝', 'Abar khelben?'];
 const invites = new Map();
 export const online = () => io ? new Set([...io.sockets.sockets.values()].map(s => s.data.id)).size : 0;
 
@@ -34,6 +56,7 @@ async function end(g, winner, reason) {
   Object.assign(g, { over: true, result: winner, reason, offer: null });
   clearTimeout(g.timer);
   games.delete(g.id);
+  Live.deleteOne({ _id: g.id }).catch(() => {});
   ['w', 'b'].forEach(c => busy.delete(g.players[c].id));
   send(g);
   if (reason === 'aborted') return;
@@ -51,6 +74,7 @@ async function end(g, winner, reason) {
       const base = g.bot ? (score === 1 ? (counts ? { Easy: 1, Medium: 2, Hard: 3 }[op.username.split(' ')[0]] : 0) : score === 0 ? -1 : 0) : score === 1 ? 3 + (op.rating - me.rating >= 100 ? 1 : 0) : score === 0.5 ? 1 : 0;
       sides.push({ user: me.id, username: me.username, uni: me.uni, score, points: g.bot && base < 0 ? (recent < 10 ? base : 0) : base * factor });
       const delta = g.bot && recent >= 10 ? 0 : Math.round(32 * (score - expected));
+      sides.at(-1).rating = me.rating + delta;
       io.to(me.id).emit('summary', { id: g.id, points: sides.at(-1).points, delta });
       await User.updateOne({ _id: me.id }, { $inc: { [`ratings.${cat}`]: delta, [`stats.${score === 1 ? 'w' : score ? 'd' : 'l'}`]: 1 } });
     }
@@ -67,6 +91,7 @@ function start(w, b, tc, bot) {
   games.set(g.id, g);
   [w, b].filter(p => p.id !== 'bot').forEach(p => { queue.delete(p.id); busy.set(p.id, g.id); });
   arm(g); send(g);
+  setImmediate(save, g); // after the tournament id is set
   think(g);
   return g;
 }
@@ -125,7 +150,7 @@ function apply(g, c, m) {
   if (x.isCheckmate()) return end(g, c, 'checkmate');
   const draw = x.isStalemate() ? 'stalemate' : x.isInsufficientMaterial() ? 'insufficient material' : x.isThreefoldRepetition() ? 'repetition' : x.isDraw() ? '50-move rule' : null;
   if (draw) return end(g, 'draw', draw);
-  arm(g); send(g);
+  arm(g); send(g); save(g);
   const next = g.pre[g.chess.turn()].shift(); // server-side premove
   if (next) {
     const turn = g.chess.turn();
@@ -154,8 +179,11 @@ export function attach(server) {
     const id = socket.data.id;
     socket.join(id);
     const mine = () => games.get(busy.get(id));
-    if (mine()) socket.emit('game', view(mine())); // reconnect
-    else socket.emit('nogame');
+    (async () => {
+      if (!mine()) await restore(id);
+      if (mine()) socket.emit('game', { ...view(mine()), pre: mine().pre[mine().players.w.id === id ? 'w' : 'b'] });
+      else socket.emit('nogame');
+    })().catch(e => console.error(e));
     const player = async tc => {
       const u = await User.findById(id);
       return u && { id, username: u.username, uni: u.university, rating: u.ratings[TC[tc]] };
@@ -204,6 +232,14 @@ export function attach(server) {
         const u = await User.findById(id);
         if (u && !mine()) startBot({ id, username: u.username, uni: u.university, rating: u.ratings[TC[o.tc]] }, o.tc, o.level);
       } catch (e) { console.error(e); }
+    });
+    let lastSaid = 0;
+    socket.on('say', i => {
+      // fixed phrases only, so nobody can type abuse
+      const g = mine() || socket.data.last;
+      if (!g || g.bot || !QUICK[i] || Date.now() - lastSaid < 3000) return;
+      lastSaid = Date.now();
+      for (const p of [g.players.w, g.players.b]) io.to(p.id).emit('said', { game: g.id, from: g.players.w.id === id ? 'w' : 'b', text: QUICK[i] });
     });
     socket.on('premove', m => {
       const g = mine(); if (!g) return;
