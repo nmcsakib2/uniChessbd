@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
+import { shareCard } from './Social.jsx';
 import { Confetti } from './Podium.jsx';
 import { sound } from './Extras.jsx';
 import { Chess } from 'chess.js';
@@ -28,6 +29,10 @@ export default function Play({ socket, game, user, clear }) {
   useEffect(() => { setAt(null); setSaid(null); }, [game?.id]);
   useEffect(() => { socket.on('said', setSaid); return () => { socket.off('said', setSaid); }; }, [socket]);
   useEffect(() => { if (!said) return; const t = setTimeout(() => setSaid(null), 5000); return () => clearTimeout(t); }, [said]);
+  const [offered, setOffered] = useState(''), [done, setDone] = useState('');
+  useEffect(() => { socket.on('rematch', setOffered); return () => { socket.off('rematch', setOffered); }; }, [socket]);
+  useEffect(() => { setDone(''); }, [game?.id]);
+  const post = (url, body, ok) => fetch('/api' + url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => setDone(r.ok ? ok : 'Something went wrong.'));
   const received = useMemo(() => Date.now(), [game]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 100); return () => clearInterval(t); }, []);
   useEffect(() => { setPick(null); if (game) setSeeking(''); }, [game]);
@@ -42,6 +47,7 @@ export default function Play({ socket, game, user, clear }) {
         <button key={tc} className={tc === seeking ? 'mode on' : 'mode'} onClick={() => seek(tc)}><i>{icon}</i><b>{tc}</b><small>{name}</small></button>)}</div>
       <label className="toggle"><input type="checkbox" checked={human} onChange={e => { setHuman(e.target.checked); if (seeking) seek(seeking, e.target.checked); }} /> Humans only</label>
       {seeking && <div className="seek" role="status"><span className="spinner" /> Looking for a human… {!human && 'A bot joins after 15 seconds.'}<br /><button onClick={() => { setSeeking(''); socket.emit('cancel'); }}>Cancel</button></div>}
+      <p><small>Games against your own institution give no points.</small></p>
       <h3>Challenge a friend</h3>
       <button className="go" onClick={() => { setSeeking(''); socket.emit('invite', seeking || '3+2'); }}>Create invite link ({seeking || '3+2'})</button>
       {link && <p className="seek">{link}<br /><button onClick={() => (navigator.share ? navigator.share({ url: link }) : navigator.clipboard.writeText(link)).catch(() => {})}>Share or copy</button> Stay on this site until your friend joins.</p>}
@@ -92,6 +98,7 @@ export default function Play({ socket, game, user, clear }) {
   const material = left.reduce((n, x) => n + ({ p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 })[x.type] * (x.color === me ? 1 : -1), 0);
   const moves = game.moves || [];
   return <section className="game">
+    {game.same && !game.over && <p className="note">⚠️ You’re both from {user.university}. This game changes ratings but gives no university points.</p>}
     {bar(me === 'w' ? 'b' : 'w')}
     <Chessboard position={viewing ? past.fen() : ghost.fen()} onPieceDrop={drop} onPieceDragBegin={(piece, sq) => mineNow && setPick(sq)} onPieceDragEnd={() => setPick(null)} onSquareClick={click} onSquareRightClick={() => { setPick(null); socket.emit('premove', null); }} customSquareStyles={viewing ? {} : styles} customBoardStyle={{ borderRadius: 10, boxShadow: '0 20px 50px #0009' }} boardOrientation={me === 'w' ? 'white' : 'black'} customDarkSquareStyle={{ backgroundColor: '#2f7d62' }} customLightSquareStyle={{ backgroundColor: '#f3ecd6' }} />
     {bar(me)}
@@ -112,7 +119,12 @@ export default function Play({ socket, game, user, clear }) {
     {game.over && hidden !== game.id && <div className="overlay"><div className={'popup' + (game.result === me ? ' win' : '')} role="dialog" aria-label={title}>
       <div className="emoji">{icon}</div><h2>{title}</h2><p>by {game.reason}</p>
       {reward && <p><b>{reward.points > 0 ? '+' : ''}{reward.points}</b> points for {user.university}<br />Rating {reward.delta >= 0 ? '+' : ''}{reward.delta}</p>}
-      <button className="on" onClick={clear}>New game</button><button autoFocus onClick={() => setHidden(game.id)}>View board</button>
+      <button className="on" onClick={() => { socket.emit('rematch'); if (!game.bot) setDone('Rematch requested.'); }}>{offered === game.id ? 'Accept rematch' : 'Rematch'}</button>
+      <button onClick={() => shareCard(title, reward?.points > 0 ? `I just won ${reward.points} points for my campus!` : `I played on University Chess Bangladesh`, user.university)}>Share result</button>
+      {!game.bot && <><button onClick={() => post('/friend', { id: game.players[me === 'w' ? 'b' : 'w'].id }, 'Friend request sent.')}>Add friend</button>
+        <button onClick={() => { const reason = window.prompt('Why are you reporting this player?'); if (reason) post('/report', { against: game.players[me === 'w' ? 'b' : 'w'].id, game: game.id, reason }, 'Report sent.'); }}>Report</button></>}
+      {done && <p role="status">{done}</p>}
+      <button onClick={clear}>New game</button><button autoFocus onClick={() => setHidden(game.id)}>View board</button>
     </div></div>}
     {game.over ? <p role="status"><b>{game.reason === 'aborted' ? 'Game aborted' : game.result === 'draw' ? 'Draw' : game.result === me ? 'You won' : 'You lost'}</b> ({game.reason}) <button className="on" onClick={clear}>New game</button></p>
       : <p>{game.ply < 2 ? <button onClick={() => act('abort')}>Abort</button> : <>

@@ -27,7 +27,8 @@ async function restore(id) {
   arm(g); send(g); think(g);
 }
 const QUICK = ['Good luck!', 'Vai, eto valo khelen?', 'Checkmate miss!', 'Nice move 👏', 'Ektu taratari vai 😅', 'Oops!', 'Good game 🤝', 'Abar khelben?'];
-const invites = new Map();
+const invites = new Map(), last = new Map();
+export const banned = new Set();
 export const online = () => io ? new Set([...io.sockets.sockets.values()].map(s => s.data.id)).size : 0;
 
 function clocks(g) {
@@ -35,7 +36,7 @@ function clocks(g) {
   if (g.turnStart) c[g.chess.turn()] = Math.max(0, c[g.chess.turn()] - (Date.now() - g.turnStart));
   return c;
 }
-const view = g => ({ id: g.id, tc: g.tc, fen: g.chess.fen(), players: g.players, clock: clocks(g), turn: g.chess.turn(), running: !!g.turnStart && !g.over, ply: g.chess.history().length, moves: g.chess.history(), last: g.chess.history({ verbose: true }).slice(-1).map(h => [h.from, h.to])[0], bot: !!g.bot, offer: g.offer, over: g.over, result: g.result, reason: g.reason });
+const view = g => ({ id: g.id, tc: g.tc, fen: g.chess.fen(), players: g.players, clock: clocks(g), turn: g.chess.turn(), running: !!g.turnStart && !g.over, ply: g.chess.history().length, same: !g.bot && g.players.w.uni === g.players.b.uni, moves: g.chess.history(), last: g.chess.history({ verbose: true }).slice(-1).map(h => [h.from, h.to])[0], bot: !!g.bot, offer: g.offer, over: g.over, result: g.result, reason: g.reason });
 const send = g => ['w', 'b'].forEach(c => io.to(g.players[c].id).emit('game', { ...view(g), pre: g.pre[c] }));
 
 function arm(g) {
@@ -56,6 +57,7 @@ async function end(g, winner, reason) {
   Object.assign(g, { over: true, result: winner, reason, offer: null });
   clearTimeout(g.timer);
   games.delete(g.id);
+  [g.players.w, g.players.b].forEach(p => last.set(p.id, g));
   Live.deleteOne({ _id: g.id }).catch(() => {});
   ['w', 'b'].forEach(c => busy.delete(g.players[c].id));
   send(g);
@@ -64,7 +66,7 @@ async function end(g, winner, reason) {
     const { w, b } = g.players, cat = TC[g.tc];
     const recent = await Game.countDocuments({ players: { $all: [w.id, b.id] }, createdAt: { $gte: new Date(Date.now() - 864e5) } });
     // anti-farming: short games earn nothing; repeat opponents earn less
-    const factor = g.bot ? (recent < 10 ? 1 : 0) : g.chess.history().length < 20 && reason !== 'checkmate' ? 0 : recent < 3 ? 1 : recent < 5 ? 0.5 : 0;
+    const factor = g.bot ? (recent < 10 ? 1 : 0) : w.uni === b.uni ? 0 : g.chess.history().length < 20 && reason !== 'checkmate' ? 0 : recent < 3 ? 1 : recent < 5 ? 0.5 : 0;
     const sides = [];
     for (const [me, op, color] of [[w, b, 'w'], [b, w, 'b']]) {
       if (me.id === 'bot') continue;
@@ -195,9 +197,11 @@ function match() {
 export function attach(server) {
   io = server;
   setInterval(match, 1000);
+  User.find({ banned: true }).distinct('_id').then(ids => ids.forEach(i => banned.add(String(i)))).catch(e => console.error(e));
   io.on('connection', socket => {
     const id = socket.data.id;
     socket.join(id);
+    socket.use((packet, next) => banned.has(id) ? socket.emit('notice', 'This account has been banned.') : next());
     const mine = () => games.get(busy.get(id));
     (async () => {
       if (!mine()) await restore(id);
@@ -260,6 +264,32 @@ export function attach(server) {
       if (!g || g.bot || !QUICK[i] || Date.now() - lastSaid < 3000) return;
       lastSaid = Date.now();
       for (const p of [g.players.w, g.players.b]) io.to(p.id).emit('said', { game: g.id, from: g.players.w.id === id ? 'w' : 'b', text: QUICK[i] });
+    });
+    const fresh = async (uid, tc) => {
+      const u = await User.findById(uid);
+      return u && !banned.has(uid) && { id: uid, username: u.username, uni: u.university, rating: u.ratings[TC[tc]] };
+    };
+    socket.on('rematch', async () => {
+      try {
+        const g = last.get(id);
+        if (!g || mine()) return;
+        const mineWas = g.players.w.id === id ? 'w' : 'b', opp = g.players[mineWas === 'w' ? 'b' : 'w'];
+        if (g.bot) { const p = await fresh(id, g.tc); return p && !mine() && startBot(p, g.tc, opp.username.split(' ')[0].toLowerCase()); }
+        (g.again ||= new Set()).add(id);
+        if (!g.again.has(opp.id)) return io.to(opp.id).emit('rematch', g.id);
+        const [a, b] = await Promise.all([fresh(id, g.tc), fresh(opp.id, g.tc)]);
+        if (a && b && !mine() && !busy.has(opp.id) && io.sockets.adapter.rooms.has(opp.id)) mineWas === 'w' ? start(b, a, g.tc) : start(a, b, g.tc); // swap colours
+      } catch (e) { console.error(e); }
+    });
+    socket.on('challenge', async o => {
+      try {
+        const u = await User.findById(id);
+        if (!Object.hasOwn(TC, o?.tc) || !u?.friends.includes(o.to) || mine()) return;
+        if (!io.sockets.adapter.rooms.has(o.to)) return socket.emit('notice', 'Your friend is offline right now.');
+        const code = randomUUID().slice(0, 8);
+        invites.set(code, { host: id, tc: o.tc, at: Date.now() });
+        io.to(o.to).emit('challenged', { code, tc: o.tc, name: u.username });
+      } catch (e) { console.error(e); }
     });
     socket.on('premove', m => {
       const g = mine(); if (!g) return;

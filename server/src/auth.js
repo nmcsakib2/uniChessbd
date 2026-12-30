@@ -1,11 +1,12 @@
 import { Router } from 'express';
 import { OAuth2Client } from 'google-auth-library';
 import rateLimit from 'express-rate-limit';
-import { online, latest } from './game.js';
+import { online, latest, banned } from './game.js';
 import jwt from 'jsonwebtoken';
 import { User, Game, Feedback } from './models.js';
 import { mount } from './admin.js';
 import { profile } from './profile.js';
+import { social, seasonStart, hidden } from './social.js';
 import unis, { detect } from './universities.js';
 
 // universities come from the list; school and college names may be typed
@@ -14,13 +15,13 @@ export const verify = t => { try { return jwt.verify(t, process.env.JWT_SECRET).
 const opts = () => ({ httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', maxAge: 365 * 864e5 });
 const h = fn => (req, res) => fn(req, res).catch(e => { console.error(e); res.status(500).json({ error: 'Server error' }); });
 export const api = Router();
-api.get('/universities', (req, res) => res.json(unis));
+api.get('/universities', h(async (req, res) => { const off = await hidden(); res.json(unis.filter(u => !off.includes(u))); }));
 // Guest identity: no sign-up. A signed cookie remembers the player and locks their university.
 api.post('/join', h(async (req, res) => {
   let u = await User.findById(verify(req.cookies.token));
   if (!u) {
     const university = String(req.body.university ?? ''), name = String(req.body.username ?? '').trim();
-    if (!allowed(university)) return res.status(400).json({ error: 'Choose your university from the list.' });
+    if (!allowed(university) || (await hidden()).includes(university)) return res.status(400).json({ error: 'Choose your university from the list.' });
     const username = `${/^[\w ]{3,16}$/.test(name) ? name : 'Player'}#${Math.floor(1000 + Math.random() * 9000)}`;
     u = await User.create({ username, university });
   }
@@ -56,6 +57,7 @@ api.post('/google', h(async (req, res) => {
 }));
 api.post('/logout', (req, res) => res.clearCookie('token', opts()).json({}));
 mount(api, verify, h);
+social(api, verify, h);
 profile(api, verify, h);
 api.get('/stats', h(async (req, res) => res.json({ games: await Game.estimatedDocumentCount(), online: online(), notice: latest() })));
 api.post('/feedback', rateLimit({ windowMs: 3600000, limit: 20 }), h(async (req, res) => {
@@ -69,10 +71,10 @@ api.get('/me', h(async (req, res) => {
   u ? res.json(u) : res.status(401).json({ error: 'Not logged in' });
 }));
 api.get('/leaderboard', h(async (req, res) => {
-  const match = req.query.period === 'week' ? { createdAt: { $gte: new Date(Date.now() - 7 * 864e5) } } : {};
+  const match = req.query.period === 'week' ? { createdAt: { $gte: new Date(Date.now() - 7 * 864e5) } } : req.query.period === 'season' ? { createdAt: { $gte: seasonStart() } } : {};
   const uni = req.query.uni ? [{ $match: { 'sides.uni': String(req.query.uni) } }] : [];
   const sum = id => ({ $group: { _id: id, points: { $sum: '$sides.points' }, games: { $sum: 1 }, wins: { $sum: { $cond: [{ $eq: ['$sides.score', 1] }, 1, 0] } }, members: { $addToSet: '$sides.user' } } });
-  const [out] = await Game.aggregate([{ $match: match }, { $unwind: '$sides' }, { $facet: {
+  const [out] = await Game.aggregate([{ $match: match }, { $unwind: '$sides' }, { $match: { 'sides.user': { $nin: [...banned] }, 'sides.uni': { $nin: await hidden() } } }, { $facet: {
     unis: [sum('$sides.uni'), { $sort: { points: -1 } }],
     players: [...uni, sum('$sides.username'), { $sort: { points: -1 } }, { $limit: 20 }]
   } }]);

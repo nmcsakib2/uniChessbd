@@ -7,6 +7,7 @@ import Admin from './Admin.jsx';
 import Profile from './Profile.jsx';
 import Banner from './Banner.jsx';
 import { Podium } from './Podium.jsx';
+import { Friends } from './Social.jsx';
 import Floaters from './Floaters.jsx';
 
 // Vercel only forwards polling; Render uses a faster WebSocket
@@ -27,7 +28,8 @@ const others = {
 };
 
 function Board({ full }) {
-  const [period, setPeriod] = useState('all'), [uni, setUni] = useState(''), [d, setD] = useState();
+  const [period, setPeriod] = useState('season'), [uni, setUni] = useState(''), [d, setD] = useState(), [champs, setChamps] = useState([]);
+  useEffect(() => { if (full) call('/champions').then(setChamps).catch(() => {}); }, [full]);
   useEffect(() => {
     const load = () => call(`/leaderboard?period=${period}&uni=${encodeURIComponent(uni)}`).then(setD).catch(() => {});
     load();
@@ -35,19 +37,20 @@ function Board({ full }) {
     return () => clearInterval(t);
   }, [period, uni]);
   const table = (rows, isUni) => {
-    const top = full ? 3 : 0, rest = rows.slice(top);
-    return <>{full && <Podium rows={rows.slice(0, 3)} isUni={isUni} onPick={setUni} />}
+    const top = 3, rest = full ? rows.slice(top) : [];
+    return <>{<Podium rows={rows.slice(0, 3)} isUni={isUni} onPick={setUni} />}
       {rest.length > 0 && <table><thead><tr><th>#</th><th>{isUni ? 'Institution' : 'Player'}</th><th>Points</th><th>Win %</th>{isUni && <th>Active</th>}</tr></thead><tbody>
         {rest.map((r, i) => <tr key={r._id} onClick={isUni ? () => setUni(r._id) : undefined}><td>{i + top + 1}</td><td>{r._id}</td><td>{r.points}</td><td>{Math.round(100 * r.wins / r.games)}</td>{isUni && <td>{r.members.length}</td>}</tr>)}
       </tbody></table>}</>;
   };
   return <section>
     <h2>University ranking</h2>
-    {['all', 'week'].map(p => <button key={p} className={p === period ? 'on' : ''} onClick={() => setPeriod(p)}>{p === 'all' ? 'All time' : 'Last 7 days'}</button>)}
+    {['season', 'week', 'all'].map(p => <button key={p} className={p === period ? 'on' : ''} onClick={() => setPeriod(p)}>{{ season: 'This season', week: 'Last 7 days', all: 'All time' }[p]}</button>)}
     {!d ? <p>Loading…</p> : ['University', 'College', 'Medical College', 'Polytechnic', 'School'].map(k => {
       const rows = d.unis.filter(r => kindOf(r._id) === k);
       return <div key={k}>{k !== 'University' && <h2>{k} ranking</h2>}{rows.length ? table(rows, true) : <p>No {k.toLowerCase()} games yet. Be the first.</p>}</div>;
     })}
+    {full && champs.length > 0 && <><h2>Past champions</h2>{champs.map(c => <p key={c._id}>🏆 {c._id}: <b>{c.uni}</b> ({c.points} points)</p>)}</>}
     {full && d && <><h2>Top players{uni && `: ${uni}`}</h2>{uni && <button onClick={() => setUni('')}>Show all universities</button>}{table(d.players)}</>}
   </section>;
 }
@@ -103,6 +106,7 @@ export default function App() {
     socket.on('nogame', () => setGame(g => (g?.over ? g : null)));
     const code = new URLSearchParams(location.search).get('c');
     if (code) socket.once('connect', () => { socket.emit('accept', code); history.replaceState(null, '', '/'); });
+    socket.on('challenged', c => window.confirm(`${c.name} challenges you (${c.tc}). Play?`) && socket.emit('accept', c.code));
     socket.on('notice', m => window.alert(m));
     socket.connect();
     return () => { socket.off(); socket.disconnect(); setGame(null); };
@@ -126,6 +130,7 @@ export default function App() {
       {page === 'Profile' && user && <Profile user={user} call={call} refresh={refresh}>
         <div>{user.googleId ? <button onClick={() => call('/logout', {}).then(() => location.reload())}>Sign out</button> : clientId && <Google clientId={clientId} />}</div>
       </Profile>}
+      {page === 'Profile' && user && <Friends call={call} socket={socket} />}
       {!game && <Footer />}
     </main>
   </>;

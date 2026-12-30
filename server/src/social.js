@@ -1,0 +1,58 @@
+import { User, Game, Tournament, Report, Hidden } from './models.js';
+import { banned } from './game.js';
+import { ADMIN } from './admin.js';
+
+export const seasonStart = () => { const n = new Date(Date.now() + 6 * 36e5); return new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), 1) - 6 * 36e5); };
+export const hidden = () => Hidden.distinct('_id');
+
+export function social(api, verify, h) {
+  const me = req => User.findById(verify(req.cookies.token));
+  const admin = fn => h(async (req, res) => {
+    const u = await me(req);
+    if (!u?.googleId || u.email !== ADMIN) return res.status(403).json({ error: 'Admins only.' });
+    await fn(req, res);
+  });
+  api.get('/champions', h(async (req, res) => res.json(await Game.aggregate([
+    { $match: { createdAt: { $lt: seasonStart() } } }, { $unwind: '$sides' },
+    { $match: { 'sides.user': { $nin: [...banned] }, 'sides.uni': { $nin: await hidden() } } },
+    { $group: { _id: { m: { $dateToString: { format: '%Y-%m', date: '$createdAt', timezone: '+06:00' } }, u: '$sides.uni' }, points: { $sum: '$sides.points' } } },
+    { $sort: { points: -1 } }, { $group: { _id: '$_id.m', uni: { $first: '$_id.u' }, points: { $first: '$points' } } }, { $sort: { _id: -1 } }]))));
+  api.get('/friends', h(async (req, res) => {
+    const u = await me(req);
+    const list = ids => User.find({ _id: { $in: ids } }, 'username university').lean();
+    res.json(u ? { friends: await list(u.friends), requests: await list(u.requests) } : { friends: [], requests: [] });
+  }));
+  api.post('/friend', h(async (req, res) => {
+    const u = await me(req), other = u && await User.findById(String(req.body.id)).catch(() => null);
+    if (!other || other.id === u.id) return res.status(400).json({ error: 'Player not found.' });
+    if (u.requests.includes(other.id) || other.friends.includes(u.id)) { // accept
+      await User.updateOne({ _id: u.id }, { $addToSet: { friends: other.id }, $pull: { requests: other.id } });
+      await User.updateOne({ _id: other.id }, { $addToSet: { friends: u.id }, $pull: { requests: u.id } });
+    } else await User.updateOne({ _id: other.id }, { $addToSet: { requests: u.id } });
+    res.json({});
+  }));
+  api.post('/report', h(async (req, res) => {
+    const u = await me(req), { against, game, reason } = req.body;
+    if (!u || !against) return res.status(400).json({ error: 'Could not report.' });
+    await Report.updateOne({ by: u.id, game: String(game) }, { against: String(against), reason: String(reason).slice(0, 300) }, { upsert: true });
+    res.json({});
+  }));
+  api.get('/admin/people', admin(async (req, res) => {
+    const users = await User.find({}, 'username email university banned createdAt').sort({ createdAt: -1 }).limit(500).lean();
+    const reports = await Report.find().sort({ createdAt: -1 }).limit(50).lean();
+    const names = new Map((await User.find({ _id: { $in: reports.map(r => r.against) } }, 'username').lean()).map(x => [String(x._id), x.username]));
+    res.json({ users, reports: reports.map(r => ({ ...r, name: names.get(r.against) })), hidden: await hidden(), tournaments: await Tournament.find({}, 'name hostName').sort({ createdAt: -1 }).lean(), institutions: await User.distinct('university') });
+  }));
+  api.post('/admin/ban', admin(async (req, res) => {
+    const id = String(req.body.id), on = !!req.body.on;
+    await User.updateOne({ _id: id }, { banned: on });
+    on ? banned.add(id) : banned.delete(id);
+    res.json({});
+  }));
+  api.post('/admin/hide', admin(async (req, res) => {
+    const _id = String(req.body.name);
+    req.body.on ? await Hidden.updateOne({ _id }, {}, { upsert: true }) : await Hidden.deleteOne({ _id });
+    res.json({});
+  }));
+  api.post('/admin/delete-tournament', admin(async (req, res) => { await Tournament.deleteOne({ _id: String(req.body.id) }); res.json({}); }));
+}

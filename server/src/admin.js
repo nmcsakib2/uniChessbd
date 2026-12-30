@@ -1,6 +1,6 @@
 import { User, Game, Feedback, Tournament } from './models.js';
 import { online, announce } from './game.js';
-const ADMIN = (process.env.ADMIN_EMAIL || 'st25013@mbstu.ac.bd').toLowerCase();
+export const ADMIN = (process.env.ADMIN_EMAIL || 'st25013@mbstu.ac.bd').toLowerCase();
 
 export function mount(api, verify, h) {
   const me = req => User.findById(verify(req.cookies.token));
