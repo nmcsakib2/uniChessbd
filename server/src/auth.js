@@ -73,10 +73,22 @@ api.get('/me', h(async (req, res) => {
 api.get('/leaderboard', h(async (req, res) => {
   const match = req.query.period === 'week' ? { createdAt: { $gte: new Date(Date.now() - 7 * 864e5) } } : req.query.period === 'season' ? { createdAt: { $gte: seasonStart() } } : {};
   const uni = req.query.uni ? [{ $match: { 'sides.uni': String(req.query.uni) } }] : [];
-  const sum = id => ({ $group: { _id: id, points: { $sum: '$sides.points' }, games: { $sum: 1 }, wins: { $sum: { $cond: [{ $eq: ['$sides.score', 1] }, 1, 0] } }, members: { $addToSet: '$sides.user' } } });
+  const rawQ = String(req.query.q ?? '').trim().slice(0, 40);
+  const escQ = rawQ.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const qMatch = escQ ? [{ $match: { $or: [{ 'sides.username': { $regex: escQ, $options: 'i' } }, { 'sides.uni': { $regex: escQ, $options: 'i' } }] } }] : [];
+  const sum = id => ({ $group: { _id: id, points: { $sum: '$sides.points' }, games: { $sum: 1 }, wins: { $sum: { $cond: [{ $eq: ['$sides.score', 1] }, 1, 0] } }, members: { $addToSet: '$sides.user' }, uni: { $first: '$sides.uni' } } });
   const [out] = await Game.aggregate([{ $match: match }, { $unwind: '$sides' }, { $match: { 'sides.user': { $nin: [...banned] }, 'sides.uni': { $nin: await hidden() } } }, { $facet: {
     unis: [sum('$sides.uni'), { $sort: { points: -1 } }],
-    players: [...uni, sum('$sides.username'), { $sort: { points: -1 } }, { $limit: 20 }]
+    players: [...uni, ...qMatch, sum('$sides.username'), { $sort: { points: -1 } }, { $limit: 20 }]
   } }]);
+  const ids = [...new Set((out?.players || []).flatMap(p => p.members || []).filter(id => /^[a-f\d]{24}$/i.test(String(id))))];
+  if (ids.length) {
+    const users = await User.find({ _id: { $in: ids } }, { avatar: 1, university: 1 }).lean();
+    const byId = new Map(users.map(u => [String(u._id), u]));
+    out.players = out.players.map(p => {
+      const u = byId.get(String(p.members?.[0]));
+      return { ...p, avatar: u?.avatar || '', uni: u?.university || p.uni || '' };
+    });
+  }
   res.json(out);
 }));
