@@ -33,6 +33,7 @@ function MoveNotation({ san, color }) {
     </span>
   );
 }
+const took = ms => ms ? (ms < 60000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.floor(ms / 60000)}m ${Math.round(ms / 1000) % 60}s`) : '';
 export default function Play({ socket, game, user, clear }) {
   const [seeking, setSeeking] = useState(''), [now, setNow] = useState(Date.now());
   const [pick, setPick] = useState(null), [level, setLevel] = useState('medium');
@@ -70,7 +71,7 @@ export default function Play({ socket, game, user, clear }) {
   if (!game) {
     const bot = tc => { setSeeking(''); socket.emit('cancel'); socket.emit('bot', { tc, level }); };
     const seek = (tc, only = human) => { setSeeking(tc); socket.emit('seek', { tc, human: only }); };
-    return <div className="db-home"><div className="db-home-board"><Chessboard position="start" arePiecesDraggable={false} customDarkSquareStyle={{ backgroundColor: '#2f7d62' }} customLightSquareStyle={{ backgroundColor: '#f3ecd6' }} /></div>
+    return <div className="db-home">
       <div className="db-panel">
         <div className="db-panel-top"><span className="db-defending">Defending {user.university}</span></div>
         <h1 className="db-title">Play Campus Chess</h1>
@@ -134,45 +135,8 @@ export default function Play({ socket, game, user, clear }) {
   const left = chess.board().flat().filter(Boolean);
   const material = left.reduce((n, x) => n + ({ p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 })[x.type] * (x.color === me ? 1 : -1), 0);
   const moves = game.moves || [];
-  return <section className="game">
-    {game.same && !game.over && <p className="note"><TriangleAlert size={16} /> You’re both from {user.university}. This game changes ratings but gives no university points.</p>}
-    {bar(me === 'w' ? 'b' : 'w')}
-    <Chessboard position={viewing ? past.fen() : ghost.fen()} onPieceDrop={drop} onPieceDragBegin={(piece, sq) => mineNow && setPick(sq)} onPieceDragEnd={() => setPick(null)} onSquareClick={click} onSquareRightClick={() => { setPick(null); socket.emit('premove', null); }} customSquareStyles={viewing ? {} : styles} customBoardStyle={{ borderRadius: 10, boxShadow: '0 20px 50px #0009' }} boardOrientation={me === 'w' ? 'white' : 'black'} customDarkSquareStyle={{ backgroundColor: '#2f7d62' }} customLightSquareStyle={{ backgroundColor: '#f3ecd6' }} />
-    {bar(me)}
-    {pre.length > 0 && <button onClick={() => socket.emit('premove', null)}>Cancel {pre.length} premove(s)</button>}
-      <div className="moves-box" aria-label="Move history">
-        {moves.length === 0 ? (
-          <p className="moves-empty">No moves yet</p>
-        ) : (
-          <ol className="moves" ref={list}>
-            {moves.filter((_, i) => i % 2 === 0).map((m, i) => {
-              const wIdx = 2 * i + 1;
-              const bIdx = 2 * i + 2;
-              return (
-                <li key={i}>
-                  <span className="ply-num">{i + 1}.</span>
-                  <button type="button" className={'mv' + ((at ?? total) === wIdx ? ' active' : '')} onClick={() => goto(wIdx)}>
-                    <MoveNotation san={m} color="w" />
-                  </button>
-                  {moves[2 * i + 1] ? (
-                    <button type="button" className={'mv' + ((at ?? total) === bIdx ? ' active' : '')} onClick={() => goto(bIdx)}>
-                      <MoveNotation san={moves[2 * i + 1]} color="b" />
-                    </button>
-                  ) : <span />}
-                </li>
-              );
-            })}
-          </ol>
-        )}
-        <div className="nav-moves">
-          <button type="button" className="nav-edge" aria-label="First move" onClick={() => goto(0)} disabled={(at ?? total) <= 0}><ChevronsLeft /></button>
-          <button type="button" aria-label="Previous move" onClick={() => goto((at ?? total) - 1)} disabled={(at ?? total) <= 0}><ChevronLeft /></button>
-          <button type="button" aria-label="Next move" onClick={() => goto((at ?? total) + 1)} disabled={(at ?? total) >= total}><ChevronRight /></button>
-          <button type="button" className="nav-edge" aria-label="Latest move" onClick={() => goto(total)} disabled={(at ?? total) >= total}><ChevronsRight /></button>
-          {viewing && <button type="button" className="on live-btn" onClick={() => { setAt(null); }}>Live</button>}
-        </div>
-      </div>
-
+  return <section className="match">
+    <aside className="m-left">
     {!muted && <div className="bubbles" role="status">{toasts.filter(t => t.game === game.id).map(t => <div key={t.key} className={t.from === me ? 'bubble mine' : 'bubble'}><small><Name u={game.players[t.from].username} /></small>{t.text}</div>)}</div>}
     {!game.bot && <div className="quick-box">
       <div className="quick">{['Good luck!', 'Vai, eto valo khelen?', 'Checkmate miss!', 'Nice move', 'Ektu taratari vai', 'Oops!', 'Good game', 'Abar khelben?'].map((t, i) => <button key={t} onClick={() => socket.emit('say', i)}>{t}</button>)}</div>
@@ -180,6 +144,13 @@ export default function Play({ socket, game, user, clear }) {
         <button aria-label="Send" onClick={() => { socket.emit('chat', text); setText(''); }}><Send size={16} /></button>
         <button aria-label={muted ? 'Unmute chat' : 'Mute chat'} onClick={() => setMuted(!muted)}>{muted ? <VolumeX size={16} /> : <Volume2 size={16} />}</button></div>
     </div>}
+    </aside>
+    <div className="game">
+    {game.same && !game.over && <p className="note"><TriangleAlert size={16} /> You’re both from {user.university}. This game changes ratings but gives no university points.</p>}
+    {bar(me === 'w' ? 'b' : 'w')}
+    <Chessboard position={viewing ? past.fen() : ghost.fen()} onPieceDrop={drop} onPieceDragBegin={(piece, sq) => mineNow && setPick(sq)} onPieceDragEnd={() => setPick(null)} onSquareClick={click} onSquareRightClick={() => { setPick(null); socket.emit('premove', null); }} customSquareStyles={viewing ? {} : styles} customBoardStyle={{ borderRadius: 10, boxShadow: '0 20px 50px #0009' }} boardOrientation={me === 'w' ? 'white' : 'black'} customDarkSquareStyle={{ backgroundColor: '#2f7d62' }} customLightSquareStyle={{ backgroundColor: '#f3ecd6' }} />
+    {bar(me)}
+    {pre.length > 0 && <button onClick={() => socket.emit('premove', null)}>Cancel {pre.length} premove(s)</button>}
     {intro && game.ply === 0 && <div className="intro" onClick={() => setIntro(false)}>{['w', 'b'].map(c => <div key={c} className={c}><Badge name={game.players[c].uni} /><h2><Name u={game.players[c].username} /></h2><p>{game.players[c].uni}</p><b>{game.players[c].rating}</b></div>)}<span>VS</span></div>}
     <p className="info">{game.over ? 'Game over' : mineNow ? 'Your move' : 'Opponent is thinking'}{chess.inCheck() && !game.over && ', check!'}. Material {material > 0 ? '+' : ''}{material}</p>
     {!game.over && game.offer && <div className="toast" role="status">
@@ -200,5 +171,41 @@ export default function Play({ socket, game, user, clear }) {
       : <p>{game.ply < 2 ? <button onClick={() => act('abort')}>Abort</button> : <>
         {!game.bot && <button onClick={() => act('draw')}>{game.offer && game.offer !== me ? 'Accept draw' : game.offer === me ? 'Draw offered' : 'Offer draw'}</button>}
         <button onClick={() => window.confirm('Resign this game?') && act('resign')}>Resign</button></>}</p>}
+    </div>
+    <aside className="m-right">
+      <div className="moves-box" aria-label="Move history">
+        {moves.length === 0 ? (
+          <p className="moves-empty">No moves yet</p>
+        ) : (
+          <ol className="moves" ref={list}>
+            {moves.filter((_, i) => i % 2 === 0).map((m, i) => {
+              const wIdx = 2 * i + 1;
+              const bIdx = 2 * i + 2;
+              return (
+                <li key={i}>
+                  <span className="ply-num">{i + 1}.</span>
+                  <button type="button" className={'mv' + ((at ?? total) === wIdx ? ' active' : '')} onClick={() => goto(wIdx)}>
+                    <MoveNotation san={m} color="w" /><small>{took(game.times?.[wIdx - 1])}</small>
+                  </button>
+                  {moves[2 * i + 1] ? (
+                    <button type="button" className={'mv' + ((at ?? total) === bIdx ? ' active' : '')} onClick={() => goto(bIdx)}>
+                      <MoveNotation san={moves[2 * i + 1]} color="b" /><small>{took(game.times?.[bIdx - 1])}</small>
+                    </button>
+                  ) : <span />}
+                </li>
+              );
+            })}
+          </ol>
+        )}
+        <div className="nav-moves">
+          <button type="button" className="nav-edge" aria-label="First move" onClick={() => goto(0)} disabled={(at ?? total) <= 0}><ChevronsLeft /></button>
+          <button type="button" aria-label="Previous move" onClick={() => goto((at ?? total) - 1)} disabled={(at ?? total) <= 0}><ChevronLeft /></button>
+          <button type="button" aria-label="Next move" onClick={() => goto((at ?? total) + 1)} disabled={(at ?? total) >= total}><ChevronRight /></button>
+          <button type="button" className="nav-edge" aria-label="Latest move" onClick={() => goto(total)} disabled={(at ?? total) >= total}><ChevronsRight /></button>
+          {viewing && <button type="button" className="on live-btn" onClick={() => { setAt(null); }}>Live</button>}
+        </div>
+      </div>
+
+    </aside>
   </section>;
 }

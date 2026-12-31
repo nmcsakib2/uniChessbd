@@ -11,8 +11,8 @@ export const announce = text => { notice = { text, at: Date.now() }; io.emit('an
 
 function save(g) {
   if (g.over) return;
-  const { tc, inc, players, clock, turnStart, offer, pre, tid, bot } = g;
-  Live.updateOne({ _id: g.id }, { players: [players.w.id, players.b.id], data: { tc, inc, players, clock, running: !!turnStart, offer, pre, tid, bot, pgn: g.chess.pgn() } }, { upsert: true })
+  const { tc, inc, players, clock, turnStart, offer, pre, tid, bot, times } = g;
+  Live.updateOne({ _id: g.id }, { players: [players.w.id, players.b.id], data: { tc, inc, players, clock, running: !!turnStart, offer, pre, tid, bot, times, pgn: g.chess.pgn() } }, { upsert: true })
     .then(() => g.over && Live.deleteOne({ _id: g.id })).catch(e => console.error('live save', e.message));
 }
 async function restore(id) {
@@ -37,7 +37,7 @@ function clocks(g) {
   if (g.turnStart) c[g.chess.turn()] = Math.max(0, c[g.chess.turn()] - (Date.now() - g.turnStart));
   return c;
 }
-const view = g => ({ id: g.id, tc: g.tc, fen: g.chess.fen(), players: g.players, clock: clocks(g), turn: g.chess.turn(), running: !!g.turnStart && !g.over, ply: g.chess.history().length, same: !g.bot && g.players.w.uni === g.players.b.uni, moves: g.chess.history(), last: g.chess.history({ verbose: true }).slice(-1).map(h => [h.from, h.to])[0], bot: !!g.bot, offer: g.offer, over: g.over, result: g.result, reason: g.reason });
+const view = g => ({ id: g.id, tc: g.tc, fen: g.chess.fen(), players: g.players, clock: clocks(g), turn: g.chess.turn(), running: !!g.turnStart && !g.over, ply: g.chess.history().length, same: !g.bot && g.players.w.uni === g.players.b.uni, moves: g.chess.history(), times: g.times, last: g.chess.history({ verbose: true }).slice(-1).map(h => [h.from, h.to])[0], bot: !!g.bot, offer: g.offer, over: g.over, result: g.result, reason: g.reason });
 const send = g => ['w', 'b'].forEach(c => io.to(g.players[c].id).emit('game', { ...view(g), pre: g.pre[c] }));
 
 function arm(g) {
@@ -166,6 +166,7 @@ function apply(g, c, m) {
   const left = clocks(g)[c];
   if (left <= 0) return flag(g);
   try { g.chess.move({ from: String(m?.from), to: String(m?.to), promotion: m?.promotion }); } catch { return send(g); }
+  (g.times ||= []).push(g.turnStart ? Date.now() - g.turnStart : 0);
   if (g.turnStart) g.clock[c] = left + g.inc;
   g.turnStart = g.chess.history().length >= 2 ? Date.now() : null;
   g.offer = null;

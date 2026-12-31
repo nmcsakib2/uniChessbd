@@ -2,3 +2,11 @@
 .knight{position:fixed;left:0;top:0;z-index:15;pointer-events:none;perspective:300px}.knight>div{position:relative;width:48px;height:56px;transform-style:preserve-3d;transition:transform .3s;filter:drop-shadow(0 10px 6px #0009)}
 .knight span{position:absolute;left:0;top:0;font-size:52px;line-height:1}
 .findform{display:flex;gap:6px;padding:0;background:none;border:0}.popup.watch{width:min(420px,100%,70vh);max-height:95vh;overflow:auto;animation:none;padding:12px}
+.db-home{grid-template-columns:1fr!important;max-width:640px;margin:0 auto 16px}.db-home>.db-panel{width:100%}
+.knight{width:80px;height:100px;filter:drop-shadow(0 12px 8px #0008)}
+.match{display:flex;flex-direction:column;gap:12px;background:none;border:0;padding:0}.match>aside{min-width:0}.m-left{order:3}.m-right{order:2}
+.match .game{width:100%;max-width:min(560px,calc(100vh - 220px));max-width:min(560px,calc(100dvh - 220px));margin:auto}
+.match .quick-box{position:static;width:auto}.match .quick{flex-direction:column}.match .bubbles{position:static;justify-items:start;margin-bottom:8px}
+.match .moves-box{max-height:320px}.match .moves-box ol.moves{display:block;flex:1;min-height:0;max-height:none;overflow-y:auto;margin:0}.match .mv small{display:block;font-size:10px;opacity:.6;font-weight:400}
+@media(max-width:999px){.match .quick{flex-direction:row}}
+@media(min-width:1000px){main:has(.match){max-width:1200px}.match{display:grid;grid-template-columns:220px minmax(0,1fr) 250px;align-items:start}.match>aside{order:0}.match .moves-box{height:calc(100vh - 130px);max-height:640px}}

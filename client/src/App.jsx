@@ -75,7 +75,7 @@ function Join({ unis, done, clientId }) {
 }
 
 export default function App() {
-  const [user, setUser] = useState(null), [page, setPage] = useState('Play'), [unis, setUnis] = useState([]), [game, setGame] = useState(null), [joining, setJoining] = useState(false), [profTab, setProfTab] = useState('Profile'), [fb, setFb] = useState(false), [ask, setAsk] = useState(null), [clientId, setClientId] = useState(null);
+  const [user, setUser] = useState(null), [page, setPage] = useState('Play'), [unis, setUnis] = useState([]), [game, setGame] = useState(null), [joining, setJoining] = useState(false), [profTab, setProfTab] = useState('Profile'), [fb, setFb] = useState(false), [ask, setAsk] = useState(null), [lbTab, setLbTab] = useState('Rankings'), [clientId, setClientId] = useState(null);
   const refresh = () => call('/me').then(setUser).catch(() => {});
   useEffect(() => { refresh(); call('/config').then(c => setClientId(c.googleClientId)).catch(() => {}); call('/universities').then(setUnis).catch(() => {}); }, []);
   useEffect(() => {
@@ -94,7 +94,7 @@ export default function App() {
   }, [user?._id]);
   return <>
     <nav><b><img className="brand" src="/logo.png" alt="" /><span> University Chess Bangladesh</span></b>
-      <div className="links">{['Play', 'Leaderboard', 'Tournaments', 'Players', ...(user?.email === 'st25013@mbstu.ac.bd' ? ['Analytics'] : [])].map(p => <button key={p} className={p === page ? 'on' : ''} onClick={() => setPage(p)}>{p}</button>)}</div>
+      <div className="links">{['Play', 'Leaderboard', 'Tournaments', ...(user?.email === 'st25013@mbstu.ac.bd' ? ['Analytics'] : [])].map(p => <button key={p} className={p === page ? 'on' : ''} onClick={() => setPage(p)}>{p}</button>)}</div>
       <Mute /><Install />
       {user && <button className="me" title="Profile and history" aria-label="Profile" onClick={() => setPage('Profile')}>{user.avatar ? <img src={user.avatar} alt="" referrerPolicy="no-referrer" /> : user.username[0].toUpperCase()}</button>}
     </nav>
@@ -105,7 +105,7 @@ export default function App() {
         {!game && <header className="hero"><div><h1>Your campus is on the board.</h1><p>Win games, earn points, take your university to number one.</p></div><img className="tile" src="/logo.png" alt="" /></header>}
         {!game && <Stats />}
         {user ? <Play socket={socket} game={game} user={user} clear={() => setGame(null)} /> : <>
-          <div className="db-home"><div className="db-home-board"><img src="/logo.png" alt="" style={{ width: '100%', borderRadius: 16 }} /></div>
+          <div className="db-home">
             <div className="db-panel"><h1 className="db-title">Play Campus Chess</h1><p className="db-tagline">Every match moves your university up the board. Browse the rankings freely, and join when you are ready to play.</p>
               <button className="db-play-btn" onClick={() => setJoining(true)}>Choose your campus to play</button></div></div>
           {(joining || location.search.includes('c=')) && <div className="joinwrap"><button aria-label="Close" onClick={() => setJoining(false)}>✕</button><Join unis={unis} done={setUser} clientId={clientId} /></div>}
@@ -114,8 +114,8 @@ export default function App() {
         {!game && <Board call={call} kindOf={kindOf} />}
         {!game && <section><h2>How points work</h2><p>Win: 3 points. Draw: 1. Beat someone rated 100+ higher: 1 extra.</p><p>Checkmates count at any length. Other wins need 20 half-moves. Bot games have their own points. Repeat games against the same person earn less.</p></section>}
       </>}
-      {page === 'Leaderboard' && <Board full call={call} kindOf={kindOf} />}
-      {page === 'Players' && <People call={call} user={user} />}
+      {page === 'Leaderboard' && <><div className="pills">{['Rankings', 'Find players'].map(t => <button key={t} className={t === lbTab ? 'on' : ''} onClick={() => setLbTab(t)}>{t}</button>)}</div>
+        {lbTab === 'Rankings' ? <Board full call={call} kindOf={kindOf} /> : <People call={call} user={user} />}</>}
       {page === 'Tournaments' && <Tournaments user={user} socket={socket} call={call} />}
       {page === 'Analytics' && <Admin call={call} />}
       {page === 'Profile' && user && <div className="pills">{['Profile', 'History'].map(t => <button key={t} className={t === profTab ? 'on' : ''} onClick={() => setProfTab(t)}>{t}</button>)}</div>}
