@@ -10,3 +10,6 @@
 .match .moves-box{max-height:320px}.match .moves-box ol.moves{display:block;flex:1;min-height:0;max-height:none;overflow-y:auto;margin:0}.match .mv small{display:block;font-size:10px;opacity:.6;font-weight:400}
 @media(max-width:999px){.match .quick{flex-direction:row}}
 @media(min-width:1000px){main:has(.match){max-width:1200px}.match{display:grid;grid-template-columns:220px minmax(0,1fr) 250px;align-items:start}.match>aside{order:0}.match .moves-box{height:calc(100vh - 130px);max-height:640px}}
+.knight{width:60px;height:75px}
+@media(max-width:999px){.match .moves-box{max-height:none}.match .moves-box ol.moves{display:flex;gap:12px;overflow-x:auto;overflow-y:hidden;white-space:nowrap;padding-bottom:6px}
+.match .moves-box ol.moves li{display:flex;flex:none;align-items:center;gap:4px}.match .mv small{display:inline;margin-left:3px}}

@@ -62,7 +62,7 @@ export default function Play({ socket, game, user, clear }) {
   useEffect(() => { socket.on('waiting', setWaiting); socket.emit('waiting'); return () => { socket.off('waiting', setWaiting); }; }, [socket]);
   useEffect(() => { setSecs(25); if (!seeking) return; const t = setInterval(() => setSecs(n => Math.max(0, n - 1)), 1000); return () => clearInterval(t); }, [seeking]);
   const list = useRef(null);
-  useEffect(() => { if (at === null && list.current) list.current.scrollTop = list.current.scrollHeight; }, [game?.moves?.length, at]);
+  useEffect(() => { if (at === null && list.current) { list.current.scrollTop = list.current.scrollHeight; list.current.scrollLeft = list.current.scrollWidth; } }, [game?.moves?.length, at]);
   const received = useMemo(() => Date.now(), [game]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 100); return () => clearInterval(t); }, []);
   useEffect(() => { setPick(null); if (game) setSeeking(''); }, [game]);
@@ -80,12 +80,12 @@ export default function Play({ socket, game, user, clear }) {
         <div className="db-label">TIME CONTROL</div>
         <p className="note">Moves can be slow on our free server, so every time control adds seconds per move.</p>
         <div className="db-modes">{[['1+1', <Zap />, 'Bullet'], ['3+2', <Flame />, 'Blitz'], ['10+2', <Hourglass />, 'Rapid'], ['10+5', <Hourglass />, 'Rapid']].map(([tc, icon, name]) =>
-          <button key={tc} type="button" className={'db-mode' + (tc === pickTc ? ' on' : '')} onClick={() => { setPickTc(tc); if (seeking) seek(tc); }}>
+          <button key={tc} type="button" className={'db-mode' + (tc === pickTc ? ' on' : '')} onClick={() => { setPickTc(tc); seek(tc); }}>
             <span className="db-mode-ico">{icon}</span><span className="db-mode-meta"><b>{tc}</b><small>{name}</small>{waiting[tc] - (tc === seeking) > 0 && <span className="wait">{waiting[tc] - (tc === seeking)} player waiting</span>}</span></button>)}</div>
         <label className="db-toggle"><span><b>Humans Only</b><small>{human ? 'Waiting for a real player' : 'Bot joins after 25s'}</small></span>
           <input type="checkbox" checked={human} onChange={e => { setHuman(e.target.checked); if (seeking) seek(seeking, e.target.checked); }} /></label>
         {seeking ? <div className="db-seeking" role="status"><span className="spinner" /><span>Searching {seeking}… {!human && `Bot joins in ${secs}s.`}</span><button type="button" onClick={() => { setSeeking(''); socket.emit('cancel'); }}>Cancel</button></div>
-          : <button type="button" className="db-play-btn" onClick={() => seek(pickTc)}>Play for {user.university} · {pickTc}</button>}
+          : <p><small>Tap a time control to start.</small></p>}
         <button type="button" className="db-sec-btn" onClick={() => setChoose(!choose)}>Challenge a Friend (1v1 Link)</button>
         {choose && <p>Choose a format: {['1+1', '3+2', '10+2', '10+5'].map(tc => <button key={tc} onClick={() => { setSeeking(''); setChoose(false); socket.emit('invite', tc); }}>{tc}</button>)}</p>}
         {link && <div className="db-invite"><span className="db-invite-url">{link}</span><button type="button" onClick={() => (navigator.share ? navigator.share({ url: link }) : navigator.clipboard.writeText(link)).catch(() => {})}>Copy</button></div>}
