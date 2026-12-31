@@ -1,5 +1,5 @@
 import { User, Game, Tournament, Report, Hidden } from './models.js';
-import { banned } from './game.js';
+import { banned, notify } from './game.js';
 import { ADMIN } from './admin.js';
 
 export const seasonStart = () => { const n = new Date(Date.now() + 6 * 36e5); return new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), 1) - 6 * 36e5); };
@@ -17,6 +17,17 @@ export function social(api, verify, h) {
     { $match: { 'sides.user': { $nin: [...banned] }, 'sides.uni': { $nin: await hidden() } } },
     { $group: { _id: { m: { $dateToString: { format: '%Y-%m', date: '$createdAt', timezone: '+06:00' } }, u: '$sides.uni' }, points: { $sum: '$sides.points' } } },
     { $sort: { points: -1 } }, { $group: { _id: '$_id.m', uni: { $first: '$_id.u' }, points: { $first: '$points' } } }, { $sort: { _id: -1 } }]))));
+  api.get('/titles', h(async (req, res) => {
+    const rows = await Game.aggregate([{ $match: { players: { $ne: 'bot' } } }, { $unwind: '$sides' }, { $match: { 'sides.score': 1, 'sides.points': { $gt: 0 } } },
+      { $group: { _id: '$sides.username', n: { $sum: 1 } } }, { $match: { n: { $gte: 10 } } }]);
+    res.json(Object.fromEntries(rows.map(r => [r._id, r.n])));
+  }));
+  api.get('/find', h(async (req, res) => {
+    const name = String(req.query.u ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const u = name && await User.findOne({ username: new RegExp(`^${name}$`, 'i') }, 'username university ratings banned').lean();
+    if (!u || u.banned) return res.status(404).json({ error: 'No player with that full username. Include the # number if they have one.' });
+    res.json({ ...u, games: await Game.find({ 'sides.user': String(u._id) }).sort({ createdAt: -1 }).limit(30).lean() });
+  }));
   api.get('/friends', h(async (req, res) => {
     const u = await me(req);
     const list = ids => User.find({ _id: { $in: ids } }, 'username university').lean();
@@ -28,7 +39,10 @@ export function social(api, verify, h) {
     if (u.requests.includes(other.id) || other.friends.includes(u.id)) { // accept
       await User.updateOne({ _id: u.id }, { $addToSet: { friends: other.id }, $pull: { requests: other.id } });
       await User.updateOne({ _id: other.id }, { $addToSet: { friends: u.id }, $pull: { requests: u.id } });
-    } else await User.updateOne({ _id: other.id }, { $addToSet: { requests: u.id } });
+    } else {
+      await User.updateOne({ _id: other.id }, { $addToSet: { requests: u.id } });
+      notify(other.id, 'friendreq', { id: u.id, name: u.username });
+    }
     res.json({});
   }));
   api.post('/report', h(async (req, res) => {

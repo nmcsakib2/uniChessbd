@@ -29,6 +29,7 @@ async function restore(id) {
 const QUICK = ['Good luck!', 'Vai, eto valo khelen?', 'Checkmate miss!', 'Nice move', 'Ektu taratari vai', 'Oops!', 'Good game', 'Abar khelben?'];
 const invites = new Map(), last = new Map();
 export const banned = new Set();
+export const notify = (user, event, data) => io?.to(user).emit(event, data);
 export const online = () => io ? new Set([...io.sockets.sockets.values()].map(s => s.data.id)).size : 0;
 
 function clocks(g) {

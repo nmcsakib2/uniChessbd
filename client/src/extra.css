@@ -1,0 +1,4 @@
+.title{display:inline-block;margin-right:5px;padding:0 6px;border-radius:5px;background:#c0392b;color:#fff;font-size:11px;font-weight:800;vertical-align:middle}
+.knight{position:fixed;left:0;top:0;z-index:15;pointer-events:none;perspective:300px}.knight>div{position:relative;width:48px;height:56px;transform-style:preserve-3d;transition:transform .3s;filter:drop-shadow(0 10px 6px #0009)}
+.knight span{position:absolute;left:0;top:0;font-size:52px;line-height:1}
+.findform{display:flex;gap:6px;padding:0;background:none;border:0}.popup.watch{width:min(420px,100%,70vh);max-height:95vh;overflow:auto;animation:none;padding:12px}

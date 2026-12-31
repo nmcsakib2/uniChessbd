@@ -9,6 +9,12 @@ import Banner from './Banner.jsx';
 import { Podium } from './Podium.jsx';
 import { Friends } from './Social.jsx';
 import Board from './Board.jsx';
+import History from './History.jsx';
+import './port.css';
+import People from './People.jsx';
+import Knight from './Knight.jsx';
+import { short } from './names.jsx';
+import './extra.css';
 import Floaters from './Floaters.jsx';
 
 // Vercel only forwards polling; Render uses a faster WebSocket
@@ -69,7 +75,7 @@ function Join({ unis, done, clientId }) {
 }
 
 export default function App() {
-  const [user, setUser] = useState(null), [page, setPage] = useState('Play'), [unis, setUnis] = useState([]), [game, setGame] = useState(null), [joining, setJoining] = useState(false), [clientId, setClientId] = useState(null);
+  const [user, setUser] = useState(null), [page, setPage] = useState('Play'), [unis, setUnis] = useState([]), [game, setGame] = useState(null), [joining, setJoining] = useState(false), [profTab, setProfTab] = useState('Profile'), [fb, setFb] = useState(false), [ask, setAsk] = useState(null), [clientId, setClientId] = useState(null);
   const refresh = () => call('/me').then(setUser).catch(() => {});
   useEffect(() => { refresh(); call('/config').then(c => setClientId(c.googleClientId)).catch(() => {}); call('/universities').then(setUnis).catch(() => {}); }, []);
   useEffect(() => {
@@ -80,13 +86,15 @@ export default function App() {
     const code = new URLSearchParams(location.search).get('c');
     if (code) socket.once('connect', () => { socket.emit('accept', code); history.replaceState(null, '', '/'); });
     socket.on('challenged', c => window.confirm(`${c.name} challenges you (${c.tc}). Play?`) && socket.emit('accept', c.code));
+    socket.on('friendreq', setAsk);
+    call('/friends').then(d => d.requests[0] && setAsk({ id: d.requests[0]._id, name: d.requests[0].username })).catch(() => {});
     socket.on('notice', m => window.alert(m));
     socket.connect();
     return () => { socket.off(); socket.disconnect(); setGame(null); };
   }, [user?._id]);
   return <>
     <nav><b><img className="brand" src="/logo.png" alt="" /><span> University Chess Bangladesh</span></b>
-      <div className="links">{['Play', 'Leaderboard', 'Tournaments', 'Feedback', ...(user?.email === 'st25013@mbstu.ac.bd' ? ['Analytics'] : [])].map(p => <button key={p} className={p === page ? 'on' : ''} onClick={() => setPage(p)}>{p}</button>)}</div>
+      <div className="links">{['Play', 'Leaderboard', 'Tournaments', 'Players', ...(user?.email === 'st25013@mbstu.ac.bd' ? ['Analytics'] : [])].map(p => <button key={p} className={p === page ? 'on' : ''} onClick={() => setPage(p)}>{p}</button>)}</div>
       <Mute /><Install />
       {user && <button className="me" title="Profile and history" aria-label="Profile" onClick={() => setPage('Profile')}>{user.avatar ? <img src={user.avatar} alt="" referrerPolicy="no-referrer" /> : user.username[0].toUpperCase()}</button>}
     </nav>
@@ -97,8 +105,9 @@ export default function App() {
         {!game && <header className="hero"><div><h1>Your campus is on the board.</h1><p>Win games, earn points, take your university to number one.</p></div><img className="tile" src="/logo.png" alt="" /></header>}
         {!game && <Stats />}
         {user ? <Play socket={socket} game={game} user={user} clear={() => setGame(null)} /> : <>
-          <section className="welcome"><h2>Play for your campus</h2><ol><li>Pick where you study</li><li>Play a game</li><li>Lift your campus up</li></ol>
-            <button className="go" onClick={() => setJoining(true)}>Choose your campus</button><p>Look around first. No account needed.</p></section>
+          <div className="db-home"><div className="db-home-board"><img src="/logo.png" alt="" style={{ width: '100%', borderRadius: 16 }} /></div>
+            <div className="db-panel"><h1 className="db-title">Play Campus Chess</h1><p className="db-tagline">Every match moves your university up the board. Browse the rankings freely, and join when you are ready to play.</p>
+              <button className="db-play-btn" onClick={() => setJoining(true)}>Choose your campus to play</button></div></div>
           {(joining || location.search.includes('c=')) && <div className="joinwrap"><button aria-label="Close" onClick={() => setJoining(false)}>✕</button><Join unis={unis} done={setUser} clientId={clientId} /></div>}
         </>}
         {!game && clientId && user && !user.googleId && <Google clientId={clientId} />}
@@ -106,14 +115,21 @@ export default function App() {
         {!game && <section><h2>How points work</h2><p>Win: 3 points. Draw: 1. Beat someone rated 100+ higher: 1 extra.</p><p>Checkmates count at any length. Other wins need 20 half-moves. Bot games have their own points. Repeat games against the same person earn less.</p></section>}
       </>}
       {page === 'Leaderboard' && <Board full call={call} kindOf={kindOf} />}
-      {page === 'Feedback' && <Feedback />}
+      {page === 'Players' && <People call={call} user={user} />}
       {page === 'Tournaments' && <Tournaments user={user} socket={socket} call={call} />}
       {page === 'Analytics' && <Admin call={call} />}
-      {page === 'Profile' && user && <Profile user={user} call={call} refresh={refresh}>
+      {page === 'Profile' && user && <div className="pills">{['Profile', 'History'].map(t => <button key={t} className={t === profTab ? 'on' : ''} onClick={() => setProfTab(t)}>{t}</button>)}</div>}
+      {page === 'Profile' && user && profTab === 'History' && <History user={user} call={call} />}
+      {page === 'Profile' && user && profTab === 'Profile' && <Profile user={user} call={call} refresh={refresh}>
         <div>{user.googleId ? <button onClick={() => call('/logout', {}).then(() => location.reload())}>Sign out</button> : clientId && <Google clientId={clientId} />}</div>
       </Profile>}
-      {page === 'Profile' && user && <Friends call={call} socket={socket} />}
+      {page === 'Profile' && user && profTab === 'Profile' && <Friends call={call} socket={socket} />}
       {!game && <Footer />}
     </main>
+    {ask && <div className="toast" role="alert"><span><b>{short(ask.name)}</b> sent you a friend request</span>
+      <button className="on" onClick={() => call('/friend', { id: ask.id }).then(() => setAsk(null))}>Accept</button><button onClick={() => setAsk(null)}>Later</button></div>}
+    {!game && <Knight />}
+    {!game && <button className="on fab" onClick={() => setFb(true)}>Feedback</button>}
+    {fb && <div className="overlay"><div className="fb-pop"><button aria-label="Close" onClick={() => setFb(false)}>✕</button><Feedback /></div></div>}
   </>;
 }

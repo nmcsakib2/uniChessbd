@@ -1,3 +1,4 @@
+import { Name } from './names.jsx';
 import { useEffect, useState } from 'react';
 import { Podium } from './Podium.jsx';
 import './home.css';
@@ -26,7 +27,7 @@ export default function Board({ full, call, kindOf }) {
     {!d ? <p>Loading…</p> : !rows.length ? <p>{isUni ? `No ${kind.toLowerCase()} has reached 5 points yet.` : 'No players ranked yet.'}</p> : <>
       {!q && <Podium rows={rows.slice(0, 3)} isUni={isUni} onPick={open} />}
       {list.length > 0 && <table><thead><tr><th>#</th><th>Name</th><th>Points</th><th>Win %</th></tr></thead><tbody>
-        {list.map(r => <tr key={r._id} onClick={isUni ? () => open(r._id) : undefined}><td>{r.rank}</td><td>{r._id}{r._id === 'Sakib' && <span className="admin">Admin</span>}</td><td>{r.points}</td><td>{Math.round(100 * r.wins / r.games)}</td></tr>)}
+        {list.map(r => <tr key={r._id} onClick={isUni ? () => open(r._id) : undefined}><td>{r.rank}</td><td>{isUni ? r._id : <Name u={r._id} />}{r._id === 'Sakib' && <span className="admin">Admin</span>}</td><td>{r.points}</td><td>{Math.round(100 * r.wins / r.games)}</td></tr>)}
       </tbody></table>}</>}
     {full && champs.length > 0 && <><h3>Past champions</h3>{champs.map(c => <p key={c._id}>{c._id}: <b>{c.uni}</b> ({c.points} points)</p>)}</>}
   </section>;

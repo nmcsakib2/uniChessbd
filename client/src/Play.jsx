@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Name } from './names.jsx';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { shareCard } from './Social.jsx';
 import { Zap, Flame, Hourglass, Trophy, Handshake, Ban, Flag, ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, TriangleAlert, Volume2, VolumeX, Send, ShieldCheck } from 'lucide-react';
+import './port.css';
 import { Confetti } from './Podium.jsx';
 import { sound } from './Extras.jsx';
 import { Chess } from 'chess.js';
@@ -14,6 +16,23 @@ export function Badge({ name }) {
   return <span className="badge">{name.split(/\s+/).filter(w => !/^(of|and|the)$/i.test(w)).map(w => w[0]).join('').slice(0, 4).toUpperCase()}</span>;
 }
 
+const SAN_GLYPH = {
+  w: { K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘' },
+  b: { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞' },
+};
+function MoveNotation({ san, color }) {
+  const isMate = san.includes('#');
+  const isCheck = san.includes('+');
+  const first = san[0];
+  const glyph = SAN_GLYPH[color]?.[first];
+  const rest = glyph ? san.slice(1) : san;
+  return (
+    <span className={'mv-txt' + (isMate ? ' mate' : isCheck ? ' check' : '')}>
+      {glyph && <span className={'mv-piece ' + color}>{glyph}</span>}
+      <span>{rest}</span>
+    </span>
+  );
+}
 export default function Play({ socket, game, user, clear }) {
   const [seeking, setSeeking] = useState(''), [now, setNow] = useState(Date.now());
   const [pick, setPick] = useState(null), [level, setLevel] = useState('medium');
@@ -24,6 +43,7 @@ export default function Play({ socket, game, user, clear }) {
   useEffect(() => { const off = () => setSeeking(''); socket.on('disconnect', off); return () => { socket.off('disconnect', off); }; }, [socket]);
   useEffect(() => { if (game?.id) window.scrollTo(0, 0); }, [game?.id]);
   const [sent, setSent] = useState(null);
+  const [pickTc, setPickTc] = useState('3+2');
   const [choose, setChoose] = useState(false);
   const [link, setLink] = useState('');
   useEffect(() => { const got = code => setLink(`${location.origin}/?c=${code}`); socket.on('invite', got); return () => { socket.off('invite', got); }; }, [socket]);
@@ -40,6 +60,8 @@ export default function Play({ socket, game, user, clear }) {
   const [waiting, setWaiting] = useState({}), [secs, setSecs] = useState(25);
   useEffect(() => { socket.on('waiting', setWaiting); socket.emit('waiting'); return () => { socket.off('waiting', setWaiting); }; }, [socket]);
   useEffect(() => { setSecs(25); if (!seeking) return; const t = setInterval(() => setSecs(n => Math.max(0, n - 1)), 1000); return () => clearInterval(t); }, [seeking]);
+  const list = useRef(null);
+  useEffect(() => { if (at === null && list.current) list.current.scrollTop = list.current.scrollHeight; }, [game?.moves?.length, at]);
   const received = useMemo(() => Date.now(), [game]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 100); return () => clearInterval(t); }, []);
   useEffect(() => { setPick(null); if (game) setSeeking(''); }, [game]);
@@ -48,21 +70,28 @@ export default function Play({ socket, game, user, clear }) {
   if (!game) {
     const bot = tc => { setSeeking(''); socket.emit('cancel'); socket.emit('bot', { tc, level }); };
     const seek = (tc, only = human) => { setSeeking(tc); socket.emit('seek', { tc, human: only }); };
-    return <section className="card"><h2>Play for {user.university}</h2>
-      <p className="note">Moves can be slow on our free server, so we added new time controls with extra seconds for every move.</p>
-      <div className="modes">{[['1+1', <Zap />, 'Bullet'], ['3+2', <Flame />, 'Blitz'], ['10+2', <Hourglass />, 'Rapid'], ['10+5', <Hourglass />, 'Rapid']].map(([tc, icon, name]) =>
-        <button key={tc} className={tc === seeking ? 'mode on' : 'mode'} onClick={() => seek(tc)}><i>{icon}</i><b>{tc}</b><small>{name}</small>{waiting[tc] - (tc === seeking) > 0 && <span className="wait">{waiting[tc] - (tc === seeking)} player waiting</span>}</button>)}</div>
-      <label className="toggle"><input type="checkbox" checked={human} onChange={e => { setHuman(e.target.checked); if (seeking) seek(seeking, e.target.checked); }} /> Humans only</label>
-      {seeking && <div className="seek" role="status"><span className="spinner" /> Looking for a human… {!human && `A bot joins in ${secs}s.`}<br /><button onClick={() => { setSeeking(''); socket.emit('cancel'); }}>Cancel</button></div>}
-      <p><small>Games against your own institution give no points.</small></p>
-      <h3>Challenge a friend</h3>
-      <button className="go" onClick={() => setChoose(!choose)}>Create invite link</button>
-      {choose && <p>Choose a format: {['1+1', '3+2', '10+2', '10+5'].map(tc => <button key={tc} onClick={() => { setSeeking(''); setChoose(false); socket.emit('invite', tc); }}>{tc}</button>)}</p>}
-      {link && <p className="seek">{link}<br /><button onClick={() => (navigator.share ? navigator.share({ url: link }) : navigator.clipboard.writeText(link)).catch(() => {})}>Share or copy</button> Stay on this site until your friend joins.</p>}
-      <h3>Play a bot</h3><p>Win: Easy +1, Medium +2, Hard +3. Loss: −1. First 10 bot games a day count.</p>
-      {['easy', 'medium', 'hard'].map(l => <button key={l} className={l === level ? 'on' : ''} onClick={() => setLevel(l)}>{l}</button>)}
-      <button className="go" onClick={() => bot(seeking || '3+2')}>Play {level} bot</button>
-    </section>;
+    return <div className="db-home"><div className="db-home-board"><Chessboard position="start" arePiecesDraggable={false} customDarkSquareStyle={{ backgroundColor: '#2f7d62' }} customLightSquareStyle={{ backgroundColor: '#f3ecd6' }} /></div>
+      <div className="db-panel">
+        <div className="db-panel-top"><span className="db-defending">Defending {user.university}</span></div>
+        <h1 className="db-title">Play Campus Chess</h1>
+        <p className="db-tagline">Every match moves your university up the board.</p>
+        <div className="db-stats-strip"><div><span>BLITZ ELO</span><b className="green">{user.ratings.blitz}</b></div><div><span>YOUR GAMES</span><b>{user.stats.w + user.stats.d + user.stats.l}</b></div><div><span>WINS</span><b>{user.stats.w}</b></div></div>
+        <div className="db-label">TIME CONTROL</div>
+        <p className="note">Moves can be slow on our free server, so every time control adds seconds per move.</p>
+        <div className="db-modes">{[['1+1', <Zap />, 'Bullet'], ['3+2', <Flame />, 'Blitz'], ['10+2', <Hourglass />, 'Rapid'], ['10+5', <Hourglass />, 'Rapid']].map(([tc, icon, name]) =>
+          <button key={tc} type="button" className={'db-mode' + (tc === pickTc ? ' on' : '')} onClick={() => { setPickTc(tc); if (seeking) seek(tc); }}>
+            <span className="db-mode-ico">{icon}</span><span className="db-mode-meta"><b>{tc}</b><small>{name}</small>{waiting[tc] - (tc === seeking) > 0 && <span className="wait">{waiting[tc] - (tc === seeking)} player waiting</span>}</span></button>)}</div>
+        <label className="db-toggle"><span><b>Humans Only</b><small>{human ? 'Waiting for a real player' : 'Bot joins after 25s'}</small></span>
+          <input type="checkbox" checked={human} onChange={e => { setHuman(e.target.checked); if (seeking) seek(seeking, e.target.checked); }} /></label>
+        {seeking ? <div className="db-seeking" role="status"><span className="spinner" /><span>Searching {seeking}… {!human && `Bot joins in ${secs}s.`}</span><button type="button" onClick={() => { setSeeking(''); socket.emit('cancel'); }}>Cancel</button></div>
+          : <button type="button" className="db-play-btn" onClick={() => seek(pickTc)}>Play for {user.university} · {pickTc}</button>}
+        <button type="button" className="db-sec-btn" onClick={() => setChoose(!choose)}>Challenge a Friend (1v1 Link)</button>
+        {choose && <p>Choose a format: {['1+1', '3+2', '10+2', '10+5'].map(tc => <button key={tc} onClick={() => { setSeeking(''); setChoose(false); socket.emit('invite', tc); }}>{tc}</button>)}</p>}
+        {link && <div className="db-invite"><span className="db-invite-url">{link}</span><button type="button" onClick={() => (navigator.share ? navigator.share({ url: link }) : navigator.clipboard.writeText(link)).catch(() => {})}>Copy</button></div>}
+        <div className="db-bot-row"><div className="db-bot-levels">{['easy', 'medium', 'hard'].map(l => <button key={l} type="button" className={l === level ? 'on' : ''} onClick={() => setLevel(l)}>{l}</button>)}</div>
+          <button type="button" className="db-bot-go" onClick={() => bot(pickTc)}>Play {level} bot</button></div>
+        <p><small>Bot win: Easy +1, Medium +2, Hard +3. Loss −1. Games against your own institution give no points.</small></p>
+      </div></div>;
   }
 
   const me = game.players.w.id === user._id ? 'w' : 'b';
@@ -70,7 +99,7 @@ export default function Play({ socket, game, user, clear }) {
     const p = game.players[c];
     const ms = Math.max(0, game.clock[c] - (game.running && game.turn === c ? Math.max(0, now - received) : 0));
     const s = Math.floor(ms / 1000);
-    return <div className={'bar' + (game.turn === c && !game.over ? ' turn' : '')}><Badge name={p.uni} /><div><b>{p.username}{p.username === 'Sakib' && <span className="admin"><ShieldCheck size={14} /> Admin</span>}</b> ({p.rating})<small>{p.uni}</small></div>
+    return <div className={'bar' + (game.turn === c && !game.over ? ' turn' : '')}><Badge name={p.uni} /><div><b><Name u={p.username} />{p.username === 'Sakib' && <span className="admin"><ShieldCheck size={14} /> Admin</span>}</b> ({p.rating})<small>{p.uni}</small></div>
       <time>{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}{ms < 10000 && '.' + Math.floor(ms % 1000 / 100)}</time></div>;
   };
   const chess = new Chess(game.fen), mineNow = !game.over && game.turn === me;
@@ -111,20 +140,50 @@ export default function Play({ socket, game, user, clear }) {
     <Chessboard position={viewing ? past.fen() : ghost.fen()} onPieceDrop={drop} onPieceDragBegin={(piece, sq) => mineNow && setPick(sq)} onPieceDragEnd={() => setPick(null)} onSquareClick={click} onSquareRightClick={() => { setPick(null); socket.emit('premove', null); }} customSquareStyles={viewing ? {} : styles} customBoardStyle={{ borderRadius: 10, boxShadow: '0 20px 50px #0009' }} boardOrientation={me === 'w' ? 'white' : 'black'} customDarkSquareStyle={{ backgroundColor: '#2f7d62' }} customLightSquareStyle={{ backgroundColor: '#f3ecd6' }} />
     {bar(me)}
     {pre.length > 0 && <button onClick={() => socket.emit('premove', null)}>Cancel {pre.length} premove(s)</button>}
-    <div className="nav-moves">{[[<ChevronsLeft />, 0, 'First'], [<ChevronLeft />, (at ?? total) - 1, 'Back'], [<ChevronRight />, (at ?? total) + 1, 'Next'], [<ChevronsRight />, total, 'Latest']].map(([icon, n, label]) => <button key={label} aria-label={`${label} move`} onClick={() => goto(n)}>{icon}</button>)}
-      {viewing && <button className="on" onClick={() => setAt(null)}>Viewing move {at}. Back to live</button>}</div>
-    {!muted && <div className="bubbles" role="status">{toasts.filter(t => t.game === game.id).map(t => <div key={t.key} className={t.from === me ? 'bubble mine' : 'bubble'}><small>{game.players[t.from].username}</small>{t.text}</div>)}</div>}
+      <div className="moves-box" aria-label="Move history">
+        {moves.length === 0 ? (
+          <p className="moves-empty">No moves yet</p>
+        ) : (
+          <ol className="moves" ref={list}>
+            {moves.filter((_, i) => i % 2 === 0).map((m, i) => {
+              const wIdx = 2 * i + 1;
+              const bIdx = 2 * i + 2;
+              return (
+                <li key={i}>
+                  <span className="ply-num">{i + 1}.</span>
+                  <button type="button" className={'mv' + ((at ?? total) === wIdx ? ' active' : '')} onClick={() => goto(wIdx)}>
+                    <MoveNotation san={m} color="w" />
+                  </button>
+                  {moves[2 * i + 1] ? (
+                    <button type="button" className={'mv' + ((at ?? total) === bIdx ? ' active' : '')} onClick={() => goto(bIdx)}>
+                      <MoveNotation san={moves[2 * i + 1]} color="b" />
+                    </button>
+                  ) : <span />}
+                </li>
+              );
+            })}
+          </ol>
+        )}
+        <div className="nav-moves">
+          <button type="button" className="nav-edge" aria-label="First move" onClick={() => goto(0)} disabled={(at ?? total) <= 0}><ChevronsLeft /></button>
+          <button type="button" aria-label="Previous move" onClick={() => goto((at ?? total) - 1)} disabled={(at ?? total) <= 0}><ChevronLeft /></button>
+          <button type="button" aria-label="Next move" onClick={() => goto((at ?? total) + 1)} disabled={(at ?? total) >= total}><ChevronRight /></button>
+          <button type="button" className="nav-edge" aria-label="Latest move" onClick={() => goto(total)} disabled={(at ?? total) >= total}><ChevronsRight /></button>
+          {viewing && <button type="button" className="on live-btn" onClick={() => { setAt(null); }}>Live</button>}
+        </div>
+      </div>
+
+    {!muted && <div className="bubbles" role="status">{toasts.filter(t => t.game === game.id).map(t => <div key={t.key} className={t.from === me ? 'bubble mine' : 'bubble'}><small><Name u={game.players[t.from].username} /></small>{t.text}</div>)}</div>}
     {!game.bot && <div className="quick-box">
       <div className="quick">{['Good luck!', 'Vai, eto valo khelen?', 'Checkmate miss!', 'Nice move', 'Ektu taratari vai', 'Oops!', 'Good game', 'Abar khelben?'].map((t, i) => <button key={t} onClick={() => socket.emit('say', i)}>{t}</button>)}</div>
       <div className="chat"><input aria-label="Chat message" placeholder="Say something…" maxLength={60} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && text.trim()) { socket.emit('chat', text); setText(''); } }} />
         <button aria-label="Send" onClick={() => { socket.emit('chat', text); setText(''); }}><Send size={16} /></button>
         <button aria-label={muted ? 'Unmute chat' : 'Mute chat'} onClick={() => setMuted(!muted)}>{muted ? <VolumeX size={16} /> : <Volume2 size={16} />}</button></div>
     </div>}
-    {intro && game.ply === 0 && <div className="intro" onClick={() => setIntro(false)}>{['w', 'b'].map(c => <div key={c} className={c}><Badge name={game.players[c].uni} /><h2>{game.players[c].username}</h2><p>{game.players[c].uni}</p><b>{game.players[c].rating}</b></div>)}<span>VS</span></div>}
+    {intro && game.ply === 0 && <div className="intro" onClick={() => setIntro(false)}>{['w', 'b'].map(c => <div key={c} className={c}><Badge name={game.players[c].uni} /><h2><Name u={game.players[c].username} /></h2><p>{game.players[c].uni}</p><b>{game.players[c].rating}</b></div>)}<span>VS</span></div>}
     <p className="info">{game.over ? 'Game over' : mineNow ? 'Your move' : 'Opponent is thinking'}{chess.inCheck() && !game.over && ', check!'}. Material {material > 0 ? '+' : ''}{material}</p>
-    {moves.length > 0 && <ol className="moves">{moves.filter((_, i) => i % 2 === 0).map((m, i) => <li key={i}>{i + 1}. {m} {moves[2 * i + 1]}</li>)}</ol>}
     {!game.over && game.offer && <div className="toast" role="status">
-      {game.offer === me ? 'Draw offer sent' : <><span><Handshake size={18} /> <b>{game.players[game.offer].username}</b> offered a draw</span><button className="on" onClick={() => act('draw')}>Accept</button><button onClick={() => act('decline')}>Decline</button></>}
+      {game.offer === me ? 'Draw offer sent' : <><span><Handshake size={18} /> <b><Name u={game.players[game.offer].username} /></b> offered a draw</span><button className="on" onClick={() => act('draw')}>Accept</button><button onClick={() => act('decline')}>Decline</button></>}
     </div>}
     {game.over && game.result === me && hidden !== game.id && <Confetti />}
     {game.over && hidden !== game.id && <div className="overlay"><div className={'popup' + (game.result === me ? ' win' : '')} role="dialog" aria-label={title}>
