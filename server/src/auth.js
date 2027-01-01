@@ -78,5 +78,7 @@ api.get('/leaderboard', h(async (req, res) => {
     unis: [sum('$sides.uni'), { $sort: { points: -1 } }],
     players: [...uni, sum('$sides.username'), { $sort: { points: -1 } }, { $limit: 20 }]
   } }]);
+  const pics = await User.find({ username: { $in: out.players.map(p => p._id) } }, 'username avatar').lean();
+  out.players.forEach(p => { p.avatar = pics.find(u => u.username === p._id)?.avatar; });
   res.json(out);
 }));

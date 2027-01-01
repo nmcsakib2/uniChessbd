@@ -6,7 +6,7 @@ import './podium.css';
 
 export function Podium({ rows, isUni, onPick }) {
   return <ol className="podium">{rows.map((r, i) => <li key={r._id} className={'place' + (i + 1)} onClick={isUni ? () => onPick(r._id) : undefined}>
-    <span className="crown">{i ? <Medal size={28} /> : <Crown size={44} />}</span><Badge name={r._id} />
+    <span className="crown">{i ? <Medal size={28} /> : <Crown size={44} />}</span>{r.avatar ? <img className="logo" src={r.avatar} alt="" referrerPolicy="no-referrer" /> : <Badge name={r._id} />}
     <div><b>{isUni ? r._id : <Name u={r._id} />}{r._id === 'Sakib' && <span className="admin"><ShieldCheck size={14} /> Admin</span>}</b><small>{Math.round(100 * r.wins / r.games)}% wins{isUni && ` · ${r.members.length} active`}</small></div>
     <strong>{r.points}<small>points</small></strong>
   </li>)}</ol>;

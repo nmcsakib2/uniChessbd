@@ -1,0 +1,2 @@
+const KNOWN = { 'University of Dhaka': 'DU', 'University of Chittagong': 'CU', 'University of Rajshahi': 'RU', 'Jahangirnagar University': 'JU', 'Comilla University': 'CoU', 'North South University': 'NSU', 'BRAC University': 'BRACU', 'Daffodil International University': 'DIU' };
+export default n => KNOWN[n] || (n.length <= 20 ? n : n.split(/[\s,-]+/).filter(w => w && !/^(of|and|the)$/i.test(w)).map(w => w[0].toUpperCase()).join(''));

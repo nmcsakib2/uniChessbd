@@ -2,8 +2,10 @@ import { Name } from './names.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { shareCard } from './Social.jsx';
-import { Zap, Flame, Hourglass, Trophy, Handshake, Ban, Flag, ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, TriangleAlert, Volume2, VolumeX, Send, ShieldCheck } from 'lucide-react';
+import { Zap, Flame, Hourglass, Trophy, Handshake, Ban, Flag, ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, TriangleAlert, Volume2, VolumeX, Send, ShieldCheck, MessageCircle } from 'lucide-react';
 import './port.css';
+import Practice from './Practice.jsx';
+import shortUni from './shortUni.js';
 import { Confetti } from './Podium.jsx';
 import { sound } from './Extras.jsx';
 import { Chess } from 'chess.js';
@@ -48,10 +50,12 @@ export default function Play({ socket, game, user, clear }) {
   const [choose, setChoose] = useState(false);
   const [link, setLink] = useState('');
   useEffect(() => { const got = code => setLink(`${location.origin}/?c=${code}`); socket.on('invite', got); return () => { socket.off('invite', got); }; }, [socket]);
+  const [practice, setPractice] = useState('');
+  const [open, setOpen] = useState(false), [seen, setSeen] = useState(0);
   const [at, setAt] = useState(null), [toasts, setToasts] = useState([]), [text, setText] = useState(''), [intro, setIntro] = useState(false), [muted, setMuted] = useState(false);
-  useEffect(() => { setAt(null); setToasts([]); setIntro(!!game && !game.over && game.ply === 0); const t = setTimeout(() => setIntro(false), 2800); return () => clearTimeout(t); }, [game?.id]);
+  useEffect(() => { setAt(null); setToasts([]); setOpen(false); setSeen(0); setIntro(!!game && !game.over && game.ply === 0); const t = setTimeout(() => setIntro(false), 2800); return () => clearTimeout(t); }, [game?.id]);
   useEffect(() => {
-    const got = m => { const key = Math.random(); setToasts(t => [...t.slice(-2), { ...m, key }]); setTimeout(() => setToasts(t => t.filter(x => x.key !== key)), 5000); };
+    const got = m => { const key = Math.random(); setToasts(t => [...t.slice(-49), { ...m, key }]); };
     socket.on('said', got); return () => { socket.off('said', got); };
   }, [socket]);
   const [offered, setOffered] = useState(''), [done, setDone] = useState('');
@@ -63,17 +67,21 @@ export default function Play({ socket, game, user, clear }) {
   useEffect(() => { setSecs(25); if (!seeking) return; const t = setInterval(() => setSecs(n => Math.max(0, n - 1)), 1000); return () => clearInterval(t); }, [seeking]);
   const list = useRef(null);
   useEffect(() => { if (at === null && list.current) { list.current.scrollTop = list.current.scrollHeight; list.current.scrollLeft = list.current.scrollWidth; } }, [game?.moves?.length, at]);
+  const inbox = useRef(null);
+  const theirs = toasts.filter(t => t.game === game?.id && game.players[t.from]?.id !== user._id).length;
+  useEffect(() => { if (open) setSeen(theirs); if (inbox.current) inbox.current.scrollTop = inbox.current.scrollHeight; }, [open, toasts]);
   const received = useMemo(() => Date.now(), [game]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 100); return () => clearInterval(t); }, []);
   useEffect(() => { setPick(null); if (game) setSeeking(''); }, [game]);
   useEffect(() => () => { socket.emit('cancel'); }, [socket]);
 
+  if (!game && practice) return <Practice level={practice} exit={() => setPractice('')} />;
   if (!game) {
     const bot = tc => { setSeeking(''); socket.emit('cancel'); socket.emit('bot', { tc, level }); };
     const seek = (tc, only = human) => { setSeeking(tc); socket.emit('seek', { tc, human: only }); };
     return <div className="db-home">
       <div className="db-panel">
-        <div className="db-panel-top"><span className="db-defending">Defending {user.university}</span></div>
+        <div className="db-panel-top"><span className="db-defending">Defending <abbr title={user.university}>{shortUni(user.university)}</abbr></span></div>
         <h1 className="db-title">Play Campus Chess</h1>
         <p className="db-tagline">Every match moves your university up the board.</p>
         <div className="db-stats-strip"><div><span>BLITZ ELO</span><b className="green">{user.ratings.blitz}</b></div><div><span>YOUR GAMES</span><b>{user.stats.w + user.stats.d + user.stats.l}</b></div><div><span>WINS</span><b>{user.stats.w}</b></div></div>
@@ -91,7 +99,8 @@ export default function Play({ socket, game, user, clear }) {
         {link && <div className="db-invite"><span className="db-invite-url">{link}</span><button type="button" onClick={() => (navigator.share ? navigator.share({ url: link }) : navigator.clipboard.writeText(link)).catch(() => {})}>Copy</button></div>}
         <div className="db-bot-row"><div className="db-bot-levels">{['easy', 'medium', 'hard'].map(l => <button key={l} type="button" className={l === level ? 'on' : ''} onClick={() => setLevel(l)}>{l}</button>)}</div>
           <button type="button" className="db-bot-go" onClick={() => bot(pickTc)}>Play {level} bot</button></div>
-        <p><small>Bot win: Easy +1, Medium +2, Hard +3. Loss −1. Games against your own institution give no points.</small></p>
+        <div className="db-bot-row">{['Expert', 'Master'].map(l => <button key={l} type="button" onClick={() => { setSeeking(''); socket.emit('cancel'); setPractice(l); }}>Stockfish {l}</button>)}</div>
+        <p><small>Bot win: Easy 0, Medium +1, Hard +1. Loss −1. Only your first 7 bot games in 24 hours affect university points. Stockfish is practice only. Games against your own institution give no points.</small></p>
       </div></div>;
   }
 
@@ -136,15 +145,20 @@ export default function Play({ socket, game, user, clear }) {
   const material = left.reduce((n, x) => n + ({ p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 })[x.type] * (x.color === me ? 1 : -1), 0);
   const moves = game.moves || [];
   return <section className="match">
-    <aside className="m-left">
-    {!muted && <div className="bubbles" role="status">{toasts.filter(t => t.game === game.id).map(t => <div key={t.key} className={t.from === me ? 'bubble mine' : 'bubble'}><small><Name u={game.players[t.from].username} /></small>{t.text}</div>)}</div>}
-    {!game.bot && <div className="quick-box">
-      <div className="quick">{['Good luck!', 'Vai, eto valo khelen?', 'Checkmate miss!', 'Nice move', 'Ektu taratari vai', 'Oops!', 'Good game', 'Abar khelben?'].map((t, i) => <button key={t} onClick={() => socket.emit('say', i)}>{t}</button>)}</div>
-      <div className="chat"><input aria-label="Chat message" placeholder="Say something…" maxLength={60} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && text.trim()) { socket.emit('chat', text); setText(''); } }} />
-        <button aria-label="Send" onClick={() => { socket.emit('chat', text); setText(''); }}><Send size={16} /></button>
-        <button aria-label={muted ? 'Unmute chat' : 'Mute chat'} onClick={() => setMuted(!muted)}>{muted ? <VolumeX size={16} /> : <Volume2 size={16} />}</button></div>
-    </div>}
-    </aside>
+    {!game.bot && <>
+      <div className={open ? 'inbox open' : 'inbox'} aria-label="Game chat">
+        <div className="inbox-head"><b>Chat</b>
+          <button aria-label={muted ? 'Unmute chat' : 'Mute chat'} onClick={() => setMuted(!muted)}>{muted ? <VolumeX size={16} /> : <Volume2 size={16} />}</button>
+          <button aria-label="Close chat" onClick={() => setOpen(false)}>✕</button></div>
+        <div className="inbox-list" ref={inbox}>
+          {muted ? <p>Chat is muted.</p> : !toasts.length ? <p>No messages yet. Say hello!</p> : toasts.filter(t => t.game === game.id).map(t => <div key={t.key} className={t.from === me ? 'bubble mine' : 'bubble'}><small><Name u={game.players[t.from].username} /></small>{t.text}</div>)}</div>
+        <div className="quick">{['Good luck!', 'Vai, eto valo khelen?', 'Checkmate miss!', 'Nice move', 'Ektu taratari vai', 'Oops!', 'Good game', 'Abar khelben?'].map((t, i) => <button key={t} onClick={() => socket.emit('say', i)}>{t}</button>)}</div>
+        <div className="chat"><input aria-label="Chat message" placeholder="Say something…" maxLength={60} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && text.trim()) { socket.emit('chat', text); setText(''); } }} />
+          <button aria-label="Send" onClick={() => { socket.emit('chat', text); setText(''); }}><Send size={16} /></button></div>
+      </div>
+      {!open && !muted && toasts.at(-1)?.game === game.id && <button className="peek" onClick={() => setOpen(true)}><b><Name u={game.players[toasts.at(-1).from].username} /></b>: {toasts.at(-1).text}</button>}
+      <button className="chat-fab" aria-label="Open chat" onClick={() => setOpen(!open)}><MessageCircle size={24} />{!open && !muted && theirs > seen && <span>{theirs - seen}</span>}</button>
+    </>}
     <div className="game">
     {game.same && !game.over && <p className="note"><TriangleAlert size={16} /> You’re both from {user.university}. This game changes ratings but gives no university points.</p>}
     {bar(me === 'w' ? 'b' : 'w')}

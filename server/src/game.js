@@ -67,16 +67,16 @@ async function end(g, winner, reason) {
     const { w, b } = g.players, cat = TC[g.tc];
     const recent = await Game.countDocuments({ players: { $all: [w.id, b.id] }, createdAt: { $gte: new Date(Date.now() - 864e5) } });
     // anti-farming: short games earn nothing; repeat opponents earn less
-    const factor = g.bot ? (recent < 10 ? 1 : 0) : w.uni === b.uni ? 0 : g.chess.history().length < 20 && reason !== 'checkmate' ? 0 : recent < 3 ? 1 : recent < 5 ? 0.5 : 0;
+    const factor = g.bot ? (recent < 7 ? 1 : 0) : w.uni === b.uni ? 0 : g.chess.history().length < 20 && reason !== 'checkmate' ? 0 : recent < 3 ? 1 : recent < 5 ? 0.5 : 0;
     const sides = [];
     for (const [me, op, color] of [[w, b, 'w'], [b, w, 'b']]) {
       if (me.id === 'bot') continue;
       const score = winner === 'draw' ? 0.5 : winner === color ? 1 : 0;
       const expected = 1 / (1 + 10 ** ((op.rating - me.rating) / 400));
       const counts = g.chess.history().length >= 20 || reason === 'checkmate';
-      const base = g.bot ? (score === 1 ? (counts ? { Easy: 1, Medium: 2, Hard: 3 }[op.username.split(' ')[0]] : 0) : score === 0 ? -1 : 0) : score === 1 ? 3 + (op.rating - me.rating >= 100 ? 1 : 0) : score === 0.5 ? 1 : 0;
-      sides.push({ user: me.id, username: me.username, uni: me.uni, score, points: g.bot && base < 0 ? (recent < 10 ? base : 0) : base * factor });
-      const delta = g.bot && recent >= 10 ? 0 : Math.round(32 * (score - expected));
+      const base = g.bot ? (score === 1 ? (counts ? { Easy: 0, Medium: 1, Hard: 1 }[op.username.split(' ')[0]] : 0) : score === 0 ? -1 : 0) : score === 1 ? 3 + (op.rating - me.rating >= 100 ? 1 : 0) : score === 0.5 ? 1 : 0;
+      sides.push({ user: me.id, username: me.username, uni: me.uni, score, points: base * factor });
+      const delta = Math.round(32 * (score - expected));
       sides.at(-1).rating = me.rating + delta;
       io.to(me.id).emit('summary', { id: g.id, points: sides.at(-1).points, delta });
       await User.updateOne({ _id: me.id }, { $inc: { [`ratings.${cat}`]: delta, [`stats.${score === 1 ? 'w' : score ? 'd' : 'l'}`]: 1 } });

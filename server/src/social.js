@@ -1,3 +1,4 @@
+import { Chess } from 'chess.js';
 import { User, Game, Tournament, Report, Hidden } from './models.js';
 import { banned, notify } from './game.js';
 import { ADMIN } from './admin.js';
@@ -12,6 +13,51 @@ export function social(api, verify, h) {
     if (!u?.googleId || u.email !== ADMIN) return res.status(403).json({ error: 'Admins only.' });
     await fn(req, res);
   });
+  api.get('/last-season', h(async (req, res) => {
+    const end = seasonStart(), m = new Date(end.getTime() + 6 * 36e5);
+    const start = new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth() - 1, 1) - 6 * 36e5), off = await hidden();
+    const top = field => [{ $group: { _id: field, points: { $sum: '$sides.points' } } }, { $match: { points: { $gt: 0 } } }, { $sort: { points: -1 } }];
+    const [out] = await Game.aggregate([{ $match: { createdAt: { $gte: start, $lt: end } } }, { $unwind: '$sides' },
+      { $match: { 'sides.user': { $nin: [...banned] }, 'sides.uni': { $nin: off } } },
+      { $facet: { unis: top('$sides.uni'), players: [...top('$sides.username'), { $limit: 3 }] } }]);
+    const pics = await User.find({ username: { $in: out.players.map(p => p._id) } }, 'username avatar').lean();
+    out.players.forEach(p => { p.avatar = pics.find(u => u.username === p._id)?.avatar; });
+    res.json(out);
+  }));
+  // patterns worth a human look; none of them proves cheating
+  api.get('/admin/suspicious', admin(async (req, res) => {
+    const games = await Game.find({ createdAt: { $gte: new Date(Date.now() - 7 * 864e5) } }).sort({ createdAt: -1 }).limit(1000).lean();
+    const people = new Map(), pairs = new Map(), flags = [];
+    const flag = (id, name, why) => flags.push({ id, name, why });
+    for (const g of games) {
+      let short = false;
+      if (g.pgn) try { const c = new Chess(); c.loadPgn(g.pgn); short = c.history().length < 20; } catch { /* unreadable */ }
+      const bot = g.players.includes('bot');
+      for (const s of g.sides) {
+        const p = people.get(s.user) || { name: s.username, games: 0, losses: 0, quick: 0 };
+        p.games++; if (s.score === 0) { p.losses++; if (short) p.quick++; }
+        people.set(s.user, p);
+      }
+      if (bot || g.sides.length < 2) continue;
+      const [a, b] = [...g.sides].sort((x, y) => x.user.localeCompare(y.user)), key = a.user + b.user;
+      const pair = pairs.get(key) || { a, b, n: 0, wins: {} };
+      pair.n++; for (const s of [a, b]) if (s.score === 1) pair.wins[s.user] = (pair.wins[s.user] || 0) + 1;
+      pairs.set(key, pair);
+    }
+    for (const [id, p] of people) {
+      if (p.quick >= 3) flag(id, p.name, `${p.quick} losses in under 10 moves each side (7 days)`);
+      if (p.games >= 8 && p.losses === p.games) flag(id, p.name, `Lost all ${p.games} games (7 days)`);
+    }
+    for (const { a, b, n, wins } of pairs.values()) {
+      if (n < 5) continue;
+      const winner = [a, b].find(s => (wins[s.user] || 0) >= n - 1), loser = winner === a ? b : a;
+      if (winner) flag(loser.user, loser.username, `Lost ${wins[winner.user]} of ${n} games to ${winner.username}: possible point feeding`);
+      else flag(a.user, a.username, `Played ${b.username} ${n} times (7 days)`);
+    }
+    const reported = await Report.aggregate([{ $group: { _id: '$against', n: { $sum: 1 } } }, { $match: { n: { $gte: 2 } } }]);
+    for (const r of reported) flag(r._id, people.get(r._id)?.name || (await User.findById(r._id).catch(() => null))?.username || 'Deleted player', `Reported ${r.n} times`);
+    res.json(flags);
+  }));
   api.get('/champions', h(async (req, res) => res.json(await Game.aggregate([
     { $match: { createdAt: { $lt: seasonStart() } } }, { $unwind: '$sides' },
     { $match: { 'sides.user': { $nin: [...banned] }, 'sides.uni': { $nin: await hidden() } } },
