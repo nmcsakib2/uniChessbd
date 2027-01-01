@@ -2,8 +2,10 @@ import { Name } from './names.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { shareCard } from './Social.jsx';
-import { Zap, Flame, Hourglass, Trophy, Handshake, Ban, Flag, ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, TriangleAlert, Volume2, VolumeX, Send, ShieldCheck, MessageCircle } from 'lucide-react';
+import { Zap, Flame, Hourglass, Trophy, Handshake, Ban, Flag, ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, TriangleAlert, Volume2, VolumeX, Send, ShieldCheck, MessageCircle, Menu } from 'lucide-react';
 import './port.css';
+import pieces from './pieces.jsx';
+import './mobile.css';
 import Practice from './Practice.jsx';
 import shortUni from './shortUni.js';
 import { Confetti } from './Podium.jsx';
@@ -50,6 +52,7 @@ export default function Play({ socket, game, user, clear }) {
   const [choose, setChoose] = useState(false);
   const [link, setLink] = useState('');
   useEffect(() => { const got = code => setLink(`${location.origin}/?c=${code}`); socket.on('invite', got); return () => { socket.off('invite', got); }; }, [socket]);
+  const [opts, setOpts] = useState(false);
   const [practice, setPractice] = useState('');
   const [open, setOpen] = useState(false), [seen, setSeen] = useState(0);
   const [at, setAt] = useState(null), [toasts, setToasts] = useState([]), [text, setText] = useState(''), [intro, setIntro] = useState(false), [muted, setMuted] = useState(false);
@@ -144,7 +147,13 @@ export default function Play({ socket, game, user, clear }) {
   const left = chess.board().flat().filter(Boolean);
   const material = left.reduce((n, x) => n + ({ p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 })[x.type] * (x.color === me ? 1 : -1), 0);
   const moves = game.moves || [];
-  return <section className="match">
+  return <section className={`match${game.over ? '' : ' live'}${opts ? ' opts' : ''}`}>
+    <div className="bottombar">
+      <button onClick={() => setOpts(!opts)}><Menu size={22} />Options</button>
+      <button disabled={game.bot} onClick={() => setOpen(!open)}><MessageCircle size={22} />Chat{!muted && theirs > seen && !open && <span>{theirs - seen}</span>}</button>
+      <button onClick={() => goto((at ?? total) - 1)}><ChevronLeft size={22} />Back</button>
+      <button onClick={() => goto((at ?? total) + 1)}><ChevronRight size={22} />Forward</button>
+    </div>
     {!game.bot && <>
       <div className={open ? 'inbox open' : 'inbox'} aria-label="Game chat">
         <div className="inbox-head"><b>Chat</b>
@@ -162,7 +171,7 @@ export default function Play({ socket, game, user, clear }) {
     <div className="game">
     {game.same && !game.over && <p className="note"><TriangleAlert size={16} /> You’re both from {user.university}. This game changes ratings but gives no university points.</p>}
     {bar(me === 'w' ? 'b' : 'w')}
-    <Chessboard position={viewing ? past.fen() : ghost.fen()} onPieceDrop={drop} onPieceDragBegin={(piece, sq) => mineNow && setPick(sq)} onPieceDragEnd={() => setPick(null)} onSquareClick={click} onSquareRightClick={() => { setPick(null); socket.emit('premove', null); }} customSquareStyles={viewing ? {} : styles} customBoardStyle={{ borderRadius: 10, boxShadow: '0 20px 50px #0009' }} boardOrientation={me === 'w' ? 'white' : 'black'} customDarkSquareStyle={{ backgroundColor: '#2f7d62' }} customLightSquareStyle={{ backgroundColor: '#f3ecd6' }} />
+    <Chessboard position={viewing ? past.fen() : ghost.fen()} customPieces={pieces} onPieceDrop={drop} onPieceDragBegin={(piece, sq) => mineNow && setPick(sq)} onPieceDragEnd={() => setPick(null)} onSquareClick={click} onSquareRightClick={() => { setPick(null); socket.emit('premove', null); }} customSquareStyles={viewing ? {} : styles} customBoardStyle={{ borderRadius: 10, boxShadow: '0 20px 50px #0009' }} boardOrientation={me === 'w' ? 'white' : 'black'} customDarkSquareStyle={{ backgroundColor: '#2f7d62' }} customLightSquareStyle={{ backgroundColor: '#f3ecd6' }} />
     {bar(me)}
     {pre.length > 0 && <button onClick={() => socket.emit('premove', null)}>Cancel {pre.length} premove(s)</button>}
     {intro && game.ply === 0 && <div className="intro" onClick={() => setIntro(false)}>{['w', 'b'].map(c => <div key={c} className={c}><Badge name={game.players[c].uni} /><h2><Name u={game.players[c].username} /></h2><p>{game.players[c].uni}</p><b>{game.players[c].rating}</b></div>)}<span>VS</span></div>}
@@ -182,7 +191,7 @@ export default function Play({ socket, game, user, clear }) {
       <button onClick={clear}>New game</button><button autoFocus onClick={() => setHidden(game.id)}>View board</button>
     </div></div>}
     {game.over ? <p role="status"><b>{game.reason === 'aborted' ? 'Game aborted' : game.result === 'draw' ? 'Draw' : game.result === me ? 'You won' : 'You lost'}</b> ({game.reason}) <button className="on" onClick={clear}>New game</button></p>
-      : <p>{game.ply < 2 ? <button onClick={() => act('abort')}>Abort</button> : <>
+      : <p className="actions">{game.ply < 2 ? <button onClick={() => act('abort')}>Abort</button> : <>
         {!game.bot && <button onClick={() => act('draw')}>{game.offer && game.offer !== me ? 'Accept draw' : game.offer === me ? 'Draw offered' : 'Offer draw'}</button>}
         <button onClick={() => window.confirm('Resign this game?') && act('resign')}>Resign</button></>}</p>}
     </div>

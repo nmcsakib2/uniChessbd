@@ -1,0 +1,13 @@
+.bottombar{display:none}
+@media(max-width:999px){
+body:has(.match.live) nav,body:has(.match.live) .ticker{display:none}
+body:has(.match) main{padding:0 0 76px}
+.match{gap:6px!important}.match .game{max-width:min(100%,calc(100dvh - 250px))!important;width:100%}
+.match>.m-right{order:-1!important;margin:0!important}.match .moves-box{background:#0006;border:0;border-radius:0;padding:4px 8px;margin:0}
+.match .moves-box>:not(ol){display:none!important}.match .moves-box ol.moves{padding:6px 0;font-size:17px;scrollbar-width:none}
+.match .bar{padding:8px 10px}.match .chat-fab{display:none}.match .peek{left:10px;bottom:84px}.match .inbox.open{bottom:84px}
+.match .actions{display:none}.match.opts .actions{display:flex;justify-content:center;position:fixed;left:0;right:0;bottom:72px;z-index:23;margin:0;padding:10px;background:var(--panel)}
+.bottombar{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;z-index:23;background:#08130f;padding-bottom:env(safe-area-inset-bottom,0px)}
+.bottombar button{position:relative;display:grid;justify-items:center;gap:2px;margin:0;padding:10px 0;border:0;border-radius:0;background:none;font-size:13px}
+.bottombar span{position:absolute;top:4px;left:58%;min-width:20px;border-radius:99px;background:#e53935;color:#fff;font-size:12px}
+}
