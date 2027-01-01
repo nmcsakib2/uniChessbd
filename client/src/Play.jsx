@@ -4,7 +4,6 @@ import { Chessboard } from 'react-chessboard';
 import { shareCard } from './Social.jsx';
 import { Zap, Flame, Hourglass, Trophy, Handshake, Ban, Flag, ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, TriangleAlert, Volume2, VolumeX, Send, ShieldCheck, MessageCircle, Menu } from 'lucide-react';
 import './port.css';
-import pieces from './pieces.jsx';
 import './mobile.css';
 import Practice from './Practice.jsx';
 import shortUni from './shortUni.js';
@@ -171,7 +170,7 @@ export default function Play({ socket, game, user, clear }) {
     <div className="game">
     {game.same && !game.over && <p className="note"><TriangleAlert size={16} /> You’re both from {user.university}. This game changes ratings but gives no university points.</p>}
     {bar(me === 'w' ? 'b' : 'w')}
-    <Chessboard position={viewing ? past.fen() : ghost.fen()} customPieces={pieces} onPieceDrop={drop} onPieceDragBegin={(piece, sq) => mineNow && setPick(sq)} onPieceDragEnd={() => setPick(null)} onSquareClick={click} onSquareRightClick={() => { setPick(null); socket.emit('premove', null); }} customSquareStyles={viewing ? {} : styles} customBoardStyle={{ borderRadius: 10, boxShadow: '0 20px 50px #0009' }} boardOrientation={me === 'w' ? 'white' : 'black'} customDarkSquareStyle={{ backgroundColor: '#2f7d62' }} customLightSquareStyle={{ backgroundColor: '#f3ecd6' }} />
+    <Chessboard position={viewing ? past.fen() : ghost.fen()} onPieceDrop={drop} onPieceDragBegin={(piece, sq) => mineNow && setPick(sq)} onPieceDragEnd={() => setPick(null)} onSquareClick={click} onSquareRightClick={() => { setPick(null); socket.emit('premove', null); }} customSquareStyles={viewing ? {} : styles} customBoardStyle={{ borderRadius: 10, boxShadow: '0 20px 50px #0009' }} boardOrientation={me === 'w' ? 'white' : 'black'} customDarkSquareStyle={{ backgroundColor: '#2f7d62' }} customLightSquareStyle={{ backgroundColor: '#f3ecd6' }} />
     {bar(me)}
     {pre.length > 0 && <button onClick={() => socket.emit('premove', null)}>Cancel {pre.length} premove(s)</button>}
     {intro && game.ply === 0 && <div className="intro" onClick={() => setIntro(false)}>{['w', 'b'].map(c => <div key={c} className={c}><Badge name={game.players[c].uni} /><h2><Name u={game.players[c].username} /></h2><p>{game.players[c].uni}</p><b>{game.players[c].rating}</b></div>)}<span>VS</span></div>}

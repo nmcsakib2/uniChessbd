@@ -7,9 +7,8 @@ const KINDS = ['University', 'College', 'Medical College', 'Polytechnic', 'Schoo
 
 export default function Board({ full, call, kindOf }) {
   const [period, setPeriod] = useState('season'), [uni, setUni] = useState(''), [tab, setTab] = useState('unis'), [kind, setKind] = useState('University');
-  const [q, setQ] = useState(''), [d, setD] = useState(), [champs, setChamps] = useState([]), [prev, setPrev] = useState();
+  const [q, setQ] = useState(''), [d, setD] = useState(), [prev, setPrev] = useState();
   useEffect(() => { if (full) call('/last-season').then(setPrev).catch(() => {}); }, [full]);
-  useEffect(() => { if (full) call('/champions').then(setChamps).catch(() => {}); }, [full]);
   useEffect(() => {
     const load = () => call(`/leaderboard?period=${period}&uni=${encodeURIComponent(uni)}`).then(setD).catch(() => {});
     load(); const t = setInterval(load, 10000); return () => clearInterval(t);
@@ -35,6 +34,5 @@ export default function Board({ full, call, kindOf }) {
       {list.length > 0 && <table><thead><tr><th>#</th><th>Name</th><th>Points</th><th>Win %</th></tr></thead><tbody>
         {list.map(r => <tr key={r._id} onClick={isUni ? () => open(r._id) : undefined}><td>{r.rank}</td><td>{!isUni && r.avatar && <img className="mini-pic" src={r.avatar} alt="" referrerPolicy="no-referrer" />}{isUni ? r._id : <Name u={r._id} />}{r._id === 'Sakib' && <span className="admin">Admin</span>}</td><td>{r.points}</td><td>{Math.round(100 * r.wins / r.games)}</td></tr>)}
       </tbody></table>}</>}
-    {full && champs.length > 0 && <><h3>Past champions</h3>{champs.map(c => <p key={c._id}>{c._id}: <b>{c.uni}</b> ({c.points} points)</p>)}</>}
   </section>;
 }

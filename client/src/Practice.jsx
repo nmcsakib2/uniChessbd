@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { Chess } from 'chess.js';
 
-import pieces from './pieces.jsx';
 const LEVELS = { Expert: [10, 500], Master: [20, 1200] };
 
 export default function Practice({ level, exit }) {
@@ -29,7 +28,7 @@ export default function Practice({ level, exit }) {
   const restart = color => { engine.current.postMessage('stop'); x.reset(); setFen(x.fen()); setMe(color); if (color === 'b') think(); };
   const status = error || (x.isCheckmate() ? (x.turn() === me ? 'Checkmate. Stockfish wins.' : 'Checkmate. You win!') : x.isDraw() ? 'Draw.' : x.turn() === me ? 'Your move' : 'Stockfish is thinking…');
   return <section className="practice"><h2>{level} practice</h2><p>No points or rating.</p>
-    <Chessboard customPieces={pieces} position={fen} onPieceDrop={drop} boardOrientation={me === 'w' ? 'white' : 'black'} />
+    <Chessboard position={fen} onPieceDrop={drop} boardOrientation={me === 'w' ? 'white' : 'black'} />
     <p role="status"><b>{status}</b></p>
     <button onClick={() => restart('w')}>New as White</button><button onClick={() => restart('b')}>New as Black</button><button className="on" onClick={exit}>Back</button>
     <p><small>Powered by <a href="/stockfish/Copying.txt">Stockfish.js (GPL v3)</a></small></p>
