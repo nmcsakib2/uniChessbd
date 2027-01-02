@@ -5,6 +5,7 @@ import { shareCard } from './Social.jsx';
 import { Zap, Flame, Hourglass, Trophy, Handshake, Ban, Flag, ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, TriangleAlert, Volume2, VolumeX, Send, ShieldCheck, MessageCircle, Menu } from 'lucide-react';
 import './port.css';
 import pieces from './pieces.jsx';
+import Analysis, { copy } from './Analysis.jsx';
 import ResultCard from './ResultCard.jsx';
 import { Fragment } from 'react';
 import './mobile.css';
@@ -55,6 +56,7 @@ export default function Play({ socket, game, user, clear }) {
   const [link, setLink] = useState('');
   useEffect(() => { const got = code => setLink(`${location.origin}/?c=${code}`); socket.on('invite', got); return () => { socket.off('invite', got); }; }, [socket]);
   const [opts, setOpts] = useState(false);
+  const [analyse, setAnalyse] = useState('');
   const [practice, setPractice] = useState('');
   const [open, setOpen] = useState(false), [seen, setSeen] = useState(0);
   const [at, setAt] = useState(null), [toasts, setToasts] = useState([]), [text, setText] = useState(''), [intro, setIntro] = useState(false), [muted, setMuted] = useState(false);
@@ -91,6 +93,13 @@ export default function Play({ socket, game, user, clear }) {
   useEffect(() => { setPick(null); if (game) setSeeking(''); }, [game]);
   useEffect(() => () => { socket.emit('cancel'); }, [socket]);
 
+  const toPgn = () => {
+    const c = new Chess();
+    (game.moves || []).forEach(m => c.move(m));
+    c.header('White', game.players.w.username.split('#')[0], 'Black', game.players.b.username.split('#')[0], 'Site', 'University Chess Bangladesh');
+    return c.pgn();
+  };
+  if (analyse && (!game || game.over)) return <Analysis pgn={analyse} exit={() => setAnalyse('')} />;
   if (!game && practice) return <Practice level={practice} exit={() => setPractice('')} />;
   if (!game) {
     const bot = tc => { setSeeking(''); socket.emit('cancel'); socket.emit('bot', { tc, level }); };
@@ -199,6 +208,7 @@ export default function Play({ socket, game, user, clear }) {
       points={reward?.points} delta={reward?.delta} uni={shortUni(user.university)} done={done} rematch={offered === game.id ? 'Accept rematch' : 'Rematch'}
       onRematch={() => { socket.emit('rematch'); if (!game.bot) setDone('Rematch requested.'); }} onNew={clear} onView={() => setHidden(game.id)}
       onShare={() => shareCard(title, reward?.points > 0 ? `I just won ${reward.points} points for my campus!` : `I played on University Chess Bangladesh`, user.university)}
+      onAnalyse={game.moves?.length ? () => setAnalyse(toPgn()) : null} onCopy={game.moves?.length ? () => copy(toPgn()) : null}
       onFriend={game.bot ? null : () => post('/friend', { id: game.players[me === 'w' ? 'b' : 'w'].id }, 'Friend request sent.')}
       onReport={game.bot ? null : () => { const reason = window.prompt('Why are you reporting this player?'); if (reason) post('/report', { against: game.players[me === 'w' ? 'b' : 'w'].id, game: game.id, reason }, 'Report sent.'); }} />}
     {game.over ? <p role="status"><b>{game.reason === 'aborted' ? 'Game aborted' : game.result === 'draw' ? 'Draw' : game.result === me ? 'You won' : 'You lost'}</b> ({game.reason}) <button className="on" onClick={clear}>New game</button></p>

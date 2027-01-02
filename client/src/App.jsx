@@ -15,6 +15,7 @@ import People from './People.jsx';
 import Knight from './Knight.jsx';
 import { short } from './names.jsx';
 import './extra.css';
+import Analysis from './Analysis.jsx';
 import Floaters from './Floaters.jsx';
 
 // Vercel only forwards polling; Render uses a faster WebSocket
@@ -94,7 +95,7 @@ export default function App() {
   }, [user?._id]);
   return <>
     <nav><b><img className="brand" src="/logo.png" alt="" /><span> University Chess Bangladesh</span></b>
-      <div className="links">{['Play', 'Leaderboard', 'Tournaments', ...(user?.email === 'st25013@mbstu.ac.bd' ? ['Analytics'] : [])].map(p => <button key={p} className={p === page ? 'on' : ''} onClick={() => setPage(p)}>{p}</button>)}</div>
+      <div className="links">{['Play', 'Leaderboard', 'Tournaments', 'Analyse', ...(user?.email === 'st25013@mbstu.ac.bd' ? ['Analytics'] : [])].map(p => <button key={p} className={p === page ? 'on' : ''} onClick={() => setPage(p)}>{p}</button>)}</div>
       <Mute /><Install />
       {user && <button className="me" title="Profile and history" aria-label="Profile" onClick={() => setPage('Profile')}>{user.avatar ? <img src={user.avatar} alt="" referrerPolicy="no-referrer" /> : user.username[0].toUpperCase()}</button>}
     </nav>
@@ -116,6 +117,7 @@ export default function App() {
       </>}
       {page === 'Leaderboard' && <><div className="pills">{['Rankings', 'Find players'].map(t => <button key={t} className={t === lbTab ? 'on' : ''} onClick={() => setLbTab(t)}>{t}</button>)}</div>
         {lbTab === 'Rankings' ? <Board full call={call} kindOf={kindOf} socket={socket} user={user} /> : <People call={call} user={user} socket={socket} />}</>}
+      {page === 'Analyse' && (game && !game.over ? <section><p>Finish your game first, then analyse it.</p></section> : <Analysis call={user ? call : null} />)}
       {page === 'Tournaments' && <Tournaments user={user} socket={socket} call={call} />}
       {page === 'Analytics' && <Admin call={call} />}
       {page === 'Profile' && user && <div className="pills">{['Profile', 'History'].map(t => <button key={t} className={t === profTab ? 'on' : ''} onClick={() => setProfTab(t)}>{t}</button>)}</div>}

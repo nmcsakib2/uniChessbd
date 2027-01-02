@@ -1,0 +1,2 @@
+.analysis{max-width:min(520px,75vh);min-width:280px;margin:auto;text-align:center}.evalbar{height:12px;border-radius:99px;background:#222;overflow:hidden;border:1px solid var(--line)}.evalbar i{display:block;height:100%;background:#f3ecd6;transition:width .3s}
+.an-moves{display:flex;overflow-x:auto;gap:4px;padding-bottom:6px}.an-moves button{flex:none;margin:0;padding:5px 10px;font-size:14px}

@@ -2,7 +2,7 @@ import './result.css';
 
 const signed = n => n === undefined ? '…' : (n > 0 ? '+' : '') + n;
 
-export default function ResultCard({ state, title, reason, color, points, delta, uni, done, rematch, onRematch, onNew, onShare, onView, onFriend, onReport }) {
+export default function ResultCard({ state, title, reason, color, points, delta, uni, done, rematch, onRematch, onNew, onShare, onView, onFriend, onReport, onAnalyse, onCopy }) {
   const tone = n => state === 'draw' || !n ? 'grey' : n > 0 ? 'green' : 'red';
   return <div className="rc-back"><div className={'rc ' + state} role="dialog" aria-label={title}>
     <div className="rc-knight"><img src={`/pieces/${color}N.png`} alt="" /></div>
@@ -13,7 +13,7 @@ export default function ResultCard({ state, title, reason, color, points, delta,
     <p className="rc-uni">{uni}</p>
     <button autoFocus className="rc-main" onClick={onRematch}>{rematch}</button>
     <div className="rc-two"><button onClick={onNew}>New game</button><button onClick={onShare}>Share result</button></div>
-    <div className="rc-links"><button onClick={onView}>View board</button>{onFriend && <button onClick={onFriend}>Add friend</button>}{onReport && <button onClick={onReport}>Report</button>}</div>
+    <div className="rc-links"><button onClick={onView}>View board</button>{onAnalyse && <button onClick={onAnalyse}>Analyse</button>}{onCopy && <button onClick={onCopy}>Copy PGN</button>}{onFriend && <button onClick={onFriend}>Add friend</button>}{onReport && <button onClick={onReport}>Report</button>}</div>
     {done && <p role="status" className="rc-sub">{done}</p>}
   </div></div>;
 }
