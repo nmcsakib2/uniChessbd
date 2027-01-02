@@ -5,6 +5,12 @@ import { Name } from './names.jsx';
 import pieces from './pieces.jsx';
 import './result.css';
 
+export const api = async (url, body) => {
+  const r = await fetch('/api' + url, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || 'Request failed.');
+  return data;
+};
 export const Dot = ({ on }) => on ? <span className="dot" title="Online" aria-label="online" /> : null;
 
 // profile popup, opened from the leaderboard or from search

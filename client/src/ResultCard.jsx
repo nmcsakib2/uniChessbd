@@ -13,7 +13,7 @@ export default function ResultCard({ state, title, reason, color, points, delta,
     <p className="rc-uni">{uni}</p>
     <button autoFocus className="rc-main" onClick={onRematch}>{rematch}</button>
     <div className="rc-two"><button onClick={onNew}>New game</button><button onClick={onShare}>Share result</button></div>
-    <div className="rc-links"><button onClick={onView}>View board</button>{onAnalyse && <button onClick={onAnalyse}>Analyse</button>}{onCopy && <button onClick={onCopy}>Copy PGN</button>}{onFriend && <button onClick={onFriend}>Add friend</button>}{onReport && <button onClick={onReport}>Report</button>}</div>
+    <div className="rc-links"><button onClick={onView}>View board</button>{onAnalyse && <button onClick={onAnalyse}>Review</button>}{onCopy && <button onClick={onCopy}>Copy PGN</button>}{onFriend && <button onClick={onFriend}>Add friend</button>}{onReport && <button onClick={onReport}>Report</button>}</div>
     {done && <p role="status" className="rc-sub">{done}</p>}
   </div></div>;
 }

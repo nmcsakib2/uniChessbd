@@ -120,7 +120,9 @@ function start(w, b, tc, bot) {
 }
 const pair = (a, b, tc, bot) => Math.random() < 0.5 ? start(a, b, tc, bot) : start(b, a, tc, bot);
 function startBot(p, tc, level) {
-  const bot = { id: 'bot', username: `${level[0].toUpperCase() + level.slice(1)} Bot`, uni: 'Bot', rating: { easy: 800, medium: 1100, hard: 1400 }[level] };
+  const names = ['Rani', 'Tuhin', 'Mitu', 'Shuvo', 'Nila', 'Arif', 'Joya', 'Rocky', 'Moyna', 'Bagha'];
+  // the first word stays the level; the label still says it is a bot
+  const bot = { id: 'bot', username: `${level[0].toUpperCase() + level.slice(1)} Bot ${names[Math.floor(Math.random() * names.length)]}`, uni: 'Bot', rating: { easy: 800, medium: 1100, hard: 1400 }[level] };
   pair(p, bot, tc, level);
 }
 

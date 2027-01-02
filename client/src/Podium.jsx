@@ -1,12 +1,12 @@
 import { Name } from './names.jsx';
 import { useMemo } from 'react';
-import { Crown, Medal, ShieldCheck } from 'lucide-react';
+import { Crown, Medal, UserRound, ShieldCheck } from 'lucide-react';
 import { Badge } from './Play.jsx';
 import './podium.css';
 
 export function Podium({ rows, isUni, onPick }) {
   return <ol className="podium">{rows.map((r, i) => <li key={r._id} className={'place' + (i + 1)} onClick={() => onPick(r._id)}>
-    <span className="crown">{i ? <Medal size={28} /> : <Crown size={44} />}</span>{r.avatar ? <img className="logo" src={r.avatar} alt="" referrerPolicy="no-referrer" /> : <Badge name={r._id} />}
+    {!isUni && <UserRound className="seeicon" size={20} />}<span className="crown">{i ? <Medal size={28} /> : <Crown size={44} />}</span>{r.avatar ? <img className="logo" src={r.avatar} alt="" referrerPolicy="no-referrer" /> : <Badge name={r._id} />}
     <div><b>{isUni ? r._id : <Name u={r._id} />}{!isUni && r.online && <span className="dot" title="Online" />}{r._id === 'Sakib' && <span className="admin"><ShieldCheck size={14} /> Admin</span>}</b><small>{Math.round(100 * r.wins / r.games)}% wins{isUni && ` · ${r.members.length} active`}</small></div>
     <strong>{r.points}<small>points</small></strong>
   </li>)}</ol>;

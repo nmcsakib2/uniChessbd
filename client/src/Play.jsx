@@ -6,6 +6,7 @@ import { Zap, Flame, Hourglass, Trophy, Handshake, Ban, Flag, ChevronsLeft, Chev
 import './port.css';
 import pieces from './pieces.jsx';
 import Analysis, { copy } from './Analysis.jsx';
+import { PlayerCard, api } from './People.jsx';
 import ResultCard from './ResultCard.jsx';
 import { Fragment } from 'react';
 import './mobile.css';
@@ -56,6 +57,7 @@ export default function Play({ socket, game, user, clear }) {
   const [link, setLink] = useState('');
   useEffect(() => { const got = code => setLink(`${location.origin}/?c=${code}`); socket.on('invite', got); return () => { socket.off('invite', got); }; }, [socket]);
   const [opts, setOpts] = useState(false);
+  const [who, setWho] = useState('');
   const [analyse, setAnalyse] = useState('');
   const [practice, setPractice] = useState('');
   const [open, setOpen] = useState(false), [seen, setSeen] = useState(0);
@@ -124,8 +126,8 @@ export default function Play({ socket, game, user, clear }) {
         {link && <div className="db-invite"><span className="db-invite-url">{link}</span><button type="button" onClick={() => (navigator.share ? navigator.share({ url: link }) : navigator.clipboard.writeText(link)).catch(() => {})}>Copy</button></div>}
         <div className="db-bot-row"><div className="db-bot-levels">{['easy', 'medium', 'hard'].map(l => <button key={l} type="button" className={l === level ? 'on' : ''} onClick={() => setLevel(l)}>{l}</button>)}</div>
           <button type="button" className="db-bot-go" onClick={() => bot(pickTc)}>Play {level} bot</button></div>
-        <div className="db-bot-row">{['Expert', 'Master'].map(l => <button key={l} type="button" onClick={() => { setSeeking(''); socket.emit('cancel'); setPractice(l); }}>Stockfish {l}</button>)}</div>
-        <p><small>Bot win: Easy 0, Medium +1, Hard +1. Loss −1. Only your first 7 bot games in 24 hours affect university points. Stockfish is practice only. Games against your own institution give no points.</small></p>
+        
+        <p><small>Bot win: Easy 0, Medium +1, Hard +1. Loss −1. Only your first 7 bot games in 24 hours affect university points. Games against your own institution give no points.</small></p>
       </div></div>;
   }
 
@@ -135,7 +137,7 @@ export default function Play({ socket, game, user, clear }) {
     const ms = msLeft(c), low = !game.over && ms < warnAt;
     const awayFor = !game.over && game.away?.[c] !== undefined ? Math.max(0, Math.ceil((game.away[c] - (now - received)) / 1000)) : null;
     const s = Math.floor(ms / 1000);
-    return <div className={'bar' + (game.turn === c && !game.over ? ' turn' : '')}><Badge name={p.uni} /><div><b><Name u={p.username} />{p.username === 'Sakib' && <span className="admin"><ShieldCheck size={14} /> Admin</span>}</b> ({p.rating})<small>{p.uni}</small></div>
+    return <div className={'bar' + (game.turn === c && !game.over ? ' turn' : '')}><Badge name={p.uni} /><div><b className={game.bot && p.uni === 'Bot' ? '' : 'plink'} onClick={() => p.uni !== 'Bot' && setWho(p.username)}><Name u={p.username} />{p.username === 'Sakib' && <span className="admin"><ShieldCheck size={14} /> Admin</span>}</b> ({p.rating})<small>{p.uni}</small></div>
       {awayFor !== null && <em className="away" role="status">Disconnected: resigns in {awayFor}s</em>}<time className={low ? 'low' : ''}>{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}{ms < 10000 && '.' + Math.floor(ms % 1000 / 100)}</time></div>;
   };
   const chess = new Chess(game.fen), mineNow = !game.over && game.turn === me;
@@ -203,6 +205,7 @@ export default function Play({ socket, game, user, clear }) {
       {game.offer === me ? 'Draw offer sent' : <><span><Handshake size={18} /> <b><Name u={game.players[game.offer].username} /></b> offered a draw</span><button className="on" onClick={() => act('draw')}>Accept</button><button onClick={() => act('decline')}>Decline</button></>}
     </div>}
     {game.over && game.result === me && hidden !== game.id && <Confetti />}
+    {who && <PlayerCard query={who} call={api} user={user} socket={socket} close={() => setWho('')} />}
     {game.over && hidden !== game.id && <ResultCard state={game.reason === 'aborted' ? 'aborted' : game.result === 'draw' ? 'draw' : game.result === me ? 'win' : 'loss'}
       title={title.replace('!', '')} reason={game.reason === 'timeout' ? 'on time' : game.reason === 'aborted' ? 'no points or rating change' : `by ${game.reason}`} color={me}
       points={reward?.points} delta={reward?.delta} uni={shortUni(user.university)} done={done} rematch={offered === game.id ? 'Accept rematch' : 'Rematch'}
