@@ -46,6 +46,7 @@ async function restore(id) {
 const QUICK = ['Good luck!', 'Vai, eto valo khelen?', 'Checkmate miss!', 'Nice move', 'Ektu taratari vai', 'Oops!', 'Good game', 'Abar khelben?'];
 const invites = new Map(), last = new Map();
 export const banned = new Set();
+export const isOnline = id => !!io?.sockets.adapter.rooms.has(String(id));
 export const notify = (user, event, data) => io?.to(user).emit(event, data);
 export const online = () => io ? new Set([...io.sockets.sockets.values()].map(s => s.data.id)).size : 0;
 
@@ -314,10 +315,13 @@ export function attach(server) {
         if (a && b && !mine() && !busy.has(opp.id) && io.sockets.adapter.rooms.has(opp.id)) mineWas === 'w' ? start(b, a, g.tc) : start(a, b, g.tc); // swap colours
       } catch (e) { console.error(e); }
     });
+    let lastChallenge = 0;
     socket.on('challenge', async o => {
       try {
         const u = await User.findById(id);
-        if (!Object.hasOwn(TC, o?.tc) || !u?.friends.includes(o.to) || mine()) return;
+        if (!u || !Object.hasOwn(TC, o?.tc) || o.to === id || banned.has(o.to) || mine() || Date.now() - lastChallenge < 10000) return;
+        lastChallenge = Date.now();
+        if (busy.has(o.to)) return socket.emit('notice', 'That player is in a game right now.');
         if (!io.sockets.adapter.rooms.has(o.to)) return socket.emit('notice', 'Your friend is offline right now.');
         const code = randomUUID().slice(0, 8);
         invites.set(code, { host: id, tc: o.tc, at: Date.now() });

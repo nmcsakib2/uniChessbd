@@ -21,7 +21,7 @@ export function Friends({ call, socket }) {
   return <section><h2>Friends</h2>
     {d.requests.map(f => <p key={f._id}><Name u={f.username} /> wants to be friends <button className="on" onClick={() => call('/friend', { id: f._id }).then(load)}>Accept</button></p>)}
     {!d.friends.length && <p>Add friends from the result popup after a game.</p>}
-    {d.friends.map(f => <p key={f._id}><b><Name u={f.username} /></b> · {f.university} <button onClick={() => { socket.emit('challenge', { to: f._id, tc: '3+2' }); window.alert('Challenge sent (3+2).'); }}>Challenge</button></p>)}
+    {d.friends.map(f => <p key={f._id}><b><Name u={f.username} /></b>{f.online && <span className="dot" title="Online" />} · {f.university} <button onClick={() => { socket.emit('challenge', { to: f._id, tc: '3+2' }); window.alert('Challenge sent (3+2).'); }}>Challenge</button></p>)}
   </section>;
 }
 

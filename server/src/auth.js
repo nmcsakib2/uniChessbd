@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { OAuth2Client } from 'google-auth-library';
 import rateLimit from 'express-rate-limit';
-import { online, latest, banned } from './game.js';
+import { isOnline, online, latest, banned } from './game.js';
 import jwt from 'jsonwebtoken';
 import { User, Game, Feedback } from './models.js';
 import { mount } from './admin.js';
@@ -79,6 +79,6 @@ api.get('/leaderboard', h(async (req, res) => {
     players: [...uni, sum('$sides.username'), { $sort: { points: -1 } }, { $limit: 20 }]
   } }]);
   const pics = await User.find({ username: { $in: out.players.map(p => p._id) } }, 'username avatar').lean();
-  out.players.forEach(p => { p.avatar = pics.find(u => u.username === p._id)?.avatar; });
+  out.players.forEach(p => { const u = pics.find(u => u.username === p._id); p.avatar = u?.avatar; p.online = !!u && isOnline(u._id); });
   res.json(out);
 }));

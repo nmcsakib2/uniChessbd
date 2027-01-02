@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import { User, Game, Tournament, Report, Hidden } from './models.js';
-import { banned, notify } from './game.js';
+import { banned, notify, isOnline } from './game.js';
 import { ADMIN } from './admin.js';
 
 export const seasonStart = () => { const n = new Date(Date.now() + 6 * 36e5); return new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), 1) - 6 * 36e5); };
@@ -69,14 +69,18 @@ export function social(api, verify, h) {
     res.json(Object.fromEntries(rows.map(r => [r._id, r.n])));
   }));
   api.get('/find', h(async (req, res) => {
-    const name = String(req.query.u ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const u = name && await User.findOne({ username: new RegExp(`^${name}$`, 'i') }, 'username university ratings banned').lean();
-    if (!u || u.banned) return res.status(404).json({ error: 'No player with that full username. Include the # number if they have one.' });
-    res.json({ ...u, games: await Game.find({ 'sides.user': String(u._id) }).sort({ createdAt: -1 }).limit(30).lean() });
+    const q = String(req.query.u ?? '').trim().slice(0, 30).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const list = q.length < 2 ? [] : await User.find({ username: new RegExp(q, 'i'), banned: { $ne: true } }, 'username university').limit(30).lean();
+    res.json(list.map(u => ({ ...u, online: isOnline(u._id) })).sort((a, b) => b.online - a.online));
+  }));
+  api.get('/player', h(async (req, res) => {
+    const u = await User.findOne({ username: String(req.query.u ?? '') }, 'username university ratings stats banned').lean();
+    if (!u || u.banned) return res.status(404).json({ error: 'Player not found.' });
+    res.json({ ...u, online: isOnline(u._id), games: await Game.find({ 'sides.user': String(u._id) }).sort({ createdAt: -1 }).limit(30).lean() });
   }));
   api.get('/friends', h(async (req, res) => {
     const u = await me(req);
-    const list = ids => User.find({ _id: { $in: ids } }, 'username university').lean();
+    const list = async ids => (await User.find({ _id: { $in: ids } }, 'username university').lean()).map(f => ({ ...f, online: isOnline(f._id) }));
     res.json(u ? { friends: await list(u.friends), requests: await list(u.requests) } : { friends: [], requests: [] });
   }));
   api.post('/friend', h(async (req, res) => {

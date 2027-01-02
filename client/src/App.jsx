@@ -115,7 +115,7 @@ export default function App() {
         {!game && <section><h2>How points work</h2><p>Win: 3 points. Draw: 1. Beat someone rated 100+ higher: 1 extra.</p><p>Checkmates count at any length. Other wins need 20 half-moves. Bot games have their own points. Repeat games against the same person earn less.</p></section>}
       </>}
       {page === 'Leaderboard' && <><div className="pills">{['Rankings', 'Find players'].map(t => <button key={t} className={t === lbTab ? 'on' : ''} onClick={() => setLbTab(t)}>{t}</button>)}</div>
-        {lbTab === 'Rankings' ? <Board full call={call} kindOf={kindOf} /> : <People call={call} user={user} />}</>}
+        {lbTab === 'Rankings' ? <Board full call={call} kindOf={kindOf} socket={socket} user={user} /> : <People call={call} user={user} socket={socket} />}</>}
       {page === 'Tournaments' && <Tournaments user={user} socket={socket} call={call} />}
       {page === 'Analytics' && <Admin call={call} />}
       {page === 'Profile' && user && <div className="pills">{['Profile', 'History'].map(t => <button key={t} className={t === profTab ? 'on' : ''} onClick={() => setProfTab(t)}>{t}</button>)}</div>}

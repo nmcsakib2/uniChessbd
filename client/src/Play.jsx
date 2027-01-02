@@ -5,6 +5,8 @@ import { shareCard } from './Social.jsx';
 import { Zap, Flame, Hourglass, Trophy, Handshake, Ban, Flag, ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, TriangleAlert, Volume2, VolumeX, Send, ShieldCheck, MessageCircle, Menu } from 'lucide-react';
 import './port.css';
 import pieces from './pieces.jsx';
+import ResultCard from './ResultCard.jsx';
+import { Fragment } from 'react';
 import './mobile.css';
 import Practice from './Practice.jsx';
 import shortUni from './shortUni.js';
@@ -186,22 +188,19 @@ export default function Play({ socket, game, user, clear }) {
     <Chessboard position={viewing ? past.fen() : ghost.fen()} customPieces={pieces} onPieceDrop={drop} onPieceDragBegin={(piece, sq) => mineNow && setPick(sq)} onPieceDragEnd={() => setPick(null)} onSquareClick={click} onSquareRightClick={() => { setPick(null); socket.emit('premove', null); }} customSquareStyles={viewing ? {} : styles} customBoardStyle={{ borderRadius: 10, boxShadow: '0 20px 50px #0009' }} boardOrientation={me === 'w' ? 'white' : 'black'} customDarkSquareStyle={{ backgroundColor: '#2f7d62' }} customLightSquareStyle={{ backgroundColor: '#f3ecd6' }} />
     {bar(me)}
     {pre.length > 0 && <button onClick={() => socket.emit('premove', null)}>Cancel {pre.length} premove(s)</button>}
-    {intro && game.ply === 0 && <div className="intro" onClick={() => setIntro(false)}>{['w', 'b'].map(c => <div key={c} className={c}><Badge name={game.players[c].uni} /><h2><Name u={game.players[c].username} /></h2><p>{game.players[c].uni}</p><b>{game.players[c].rating}</b></div>)}<span>VS</span></div>}
+    {intro && game.ply === 0 && <div className="vs" onClick={() => setIntro(false)}>{['w', 'b'].map((c, i) => <Fragment key={c}>{i > 0 && <span>VS</span>}<div><img className="side" src={`/pieces/${c}N.png`} alt={c === 'w' ? 'White' : 'Black'} /><b><Name u={game.players[c].username} /></b><small>{shortUni(game.players[c].uni)} · {game.players[c].rating}</small></div></Fragment>)}</div>}
     <p className="info">{game.over ? 'Game over' : mineNow ? 'Your move' : 'Opponent is thinking'}{chess.inCheck() && !game.over && ', check!'}. Material {material > 0 ? '+' : ''}{material}</p>
     {!game.over && game.offer && <div className="toast" role="status">
       {game.offer === me ? 'Draw offer sent' : <><span><Handshake size={18} /> <b><Name u={game.players[game.offer].username} /></b> offered a draw</span><button className="on" onClick={() => act('draw')}>Accept</button><button onClick={() => act('decline')}>Decline</button></>}
     </div>}
     {game.over && game.result === me && hidden !== game.id && <Confetti />}
-    {game.over && hidden !== game.id && <div className="overlay"><div className={'popup' + (game.result === me ? ' win' : '')} role="dialog" aria-label={title}>
-      <div className="emoji">{icon}</div><h2>{title}</h2><p>by {game.reason}</p>
-      {reward && <p><b>{reward.points > 0 ? '+' : ''}{reward.points}</b> points for {user.university}<br />Rating {reward.delta >= 0 ? '+' : ''}{reward.delta}</p>}
-      <button className="on" onClick={() => { socket.emit('rematch'); if (!game.bot) setDone('Rematch requested.'); }}>{offered === game.id ? 'Accept rematch' : 'Rematch'}</button>
-      <button onClick={() => shareCard(title, reward?.points > 0 ? `I just won ${reward.points} points for my campus!` : `I played on University Chess Bangladesh`, user.university)}>Share result</button>
-      {!game.bot && <><button onClick={() => post('/friend', { id: game.players[me === 'w' ? 'b' : 'w'].id }, 'Friend request sent.')}>Add friend</button>
-        <button onClick={() => { const reason = window.prompt('Why are you reporting this player?'); if (reason) post('/report', { against: game.players[me === 'w' ? 'b' : 'w'].id, game: game.id, reason }, 'Report sent.'); }}>Report</button></>}
-      {done && <p role="status">{done}</p>}
-      <button onClick={clear}>New game</button><button autoFocus onClick={() => setHidden(game.id)}>View board</button>
-    </div></div>}
+    {game.over && hidden !== game.id && <ResultCard state={game.reason === 'aborted' ? 'aborted' : game.result === 'draw' ? 'draw' : game.result === me ? 'win' : 'loss'}
+      title={title.replace('!', '')} reason={game.reason === 'timeout' ? 'on time' : game.reason === 'aborted' ? 'no points or rating change' : `by ${game.reason}`} color={me}
+      points={reward?.points} delta={reward?.delta} uni={shortUni(user.university)} done={done} rematch={offered === game.id ? 'Accept rematch' : 'Rematch'}
+      onRematch={() => { socket.emit('rematch'); if (!game.bot) setDone('Rematch requested.'); }} onNew={clear} onView={() => setHidden(game.id)}
+      onShare={() => shareCard(title, reward?.points > 0 ? `I just won ${reward.points} points for my campus!` : `I played on University Chess Bangladesh`, user.university)}
+      onFriend={game.bot ? null : () => post('/friend', { id: game.players[me === 'w' ? 'b' : 'w'].id }, 'Friend request sent.')}
+      onReport={game.bot ? null : () => { const reason = window.prompt('Why are you reporting this player?'); if (reason) post('/report', { against: game.players[me === 'w' ? 'b' : 'w'].id, game: game.id, reason }, 'Report sent.'); }} />}
     {game.over ? <p role="status"><b>{game.reason === 'aborted' ? 'Game aborted' : game.result === 'draw' ? 'Draw' : game.result === me ? 'You won' : 'You lost'}</b> ({game.reason}) <button className="on" onClick={clear}>New game</button></p>
       : <p className="actions">{game.ply < 2 ? <button onClick={() => act('abort')}>Abort</button> : <>
         {!game.bot && <button onClick={() => act('draw')}>{game.offer && game.offer !== me ? 'Accept draw' : game.offer === me ? 'Draw offered' : 'Offer draw'}</button>}
