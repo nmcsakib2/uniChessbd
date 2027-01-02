@@ -30,3 +30,5 @@
 .season-box{border:1px solid var(--gold);border-radius:14px;padding:12px;margin:12px 0;background:#ffb62712}.season-box p{margin:4px 0;font-size:14px}
 .prev3{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:10px;margin-top:8px;text-align:center}.prev3>div{display:grid;justify-items:center;gap:4px;overflow-wrap:anywhere}.prev3 .logo,.prev3 .badge{width:52px;height:52px;border-radius:50%}
 .mini-pic{width:24px;height:24px;border-radius:50%;vertical-align:middle;margin-right:6px}.flag{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding-bottom:8px}.flag span{flex:1;min-width:180px}
+time.low,.turn time.low{background:#d32f2f;color:#fff;animation:lowtime .8s ease-in-out infinite alternate}@keyframes lowtime{to{box-shadow:0 0 18px #ff5252;transform:scale(1.06)}}
+.away{margin-left:auto;font-size:12px;font-style:normal;font-weight:700;color:#ff8a80;text-align:right}.away+time{margin-left:8px}

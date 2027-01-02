@@ -15,6 +15,21 @@ function save(g) {
   Live.updateOne({ _id: g.id }, { players: [players.w.id, players.b.id], data: { tc, inc, players, clock, running: !!turnStart, offer, pre, tid, bot, times, pgn: g.chess.pgn() } }, { upsert: true })
     .then(() => g.over && Live.deleteOne({ _id: g.id })).catch(e => console.error('live save', e.message));
 }
+// a player who disconnects has 60 seconds to return, or the game is resigned for them
+const GRACE = 60000;
+const colorOf = (g, id) => g.players.w.id === id ? 'w' : 'b';
+function setAway(g, c) {
+  if (g.over || g.bot || g.away?.[c]) return;
+  const t = setTimeout(() => g.chess.history().length < 2 ? end(g, null, 'aborted') : end(g, c === 'w' ? 'b' : 'w', 'disconnected'), GRACE);
+  (g.away ||= {})[c] = { until: Date.now() + GRACE, t };
+  send(g);
+}
+function back(g, c) {
+  if (!g.away?.[c]) return;
+  clearTimeout(g.away[c].t);
+  delete g.away[c];
+  send(g);
+}
 async function restore(id) {
   const doc = await Live.findOne({ players: id }).lean();
   if (!doc || busy.has(id) || games.has(doc._id)) return;
@@ -25,6 +40,8 @@ async function restore(id) {
   games.set(g.id, g);
   Object.values(g.players).filter(p => p.id !== 'bot').forEach(p => busy.set(p.id, g.id));
   arm(g); send(g); think(g);
+  // after a restart, start the countdown for anyone who hasn't come back
+  setTimeout(() => ['w', 'b'].forEach(c => io.sockets.adapter.rooms.has(g.players[c].id) || setAway(g, c)), 5000);
 }
 const QUICK = ['Good luck!', 'Vai, eto valo khelen?', 'Checkmate miss!', 'Nice move', 'Ektu taratari vai', 'Oops!', 'Good game', 'Abar khelben?'];
 const invites = new Map(), last = new Map();
@@ -37,7 +54,7 @@ function clocks(g) {
   if (g.turnStart) c[g.chess.turn()] = Math.max(0, c[g.chess.turn()] - (Date.now() - g.turnStart));
   return c;
 }
-const view = g => ({ id: g.id, tc: g.tc, fen: g.chess.fen(), players: g.players, clock: clocks(g), turn: g.chess.turn(), running: !!g.turnStart && !g.over, ply: g.chess.history().length, same: !g.bot && g.players.w.uni === g.players.b.uni, moves: g.chess.history(), times: g.times, last: g.chess.history({ verbose: true }).slice(-1).map(h => [h.from, h.to])[0], bot: !!g.bot, offer: g.offer, over: g.over, result: g.result, reason: g.reason });
+const view = g => ({ id: g.id, tc: g.tc, fen: g.chess.fen(), players: g.players, clock: clocks(g), turn: g.chess.turn(), running: !!g.turnStart && !g.over, ply: g.chess.history().length, away: Object.fromEntries(Object.entries(g.away || {}).map(([c, a]) => [c, a.until - Date.now()])), same: !g.bot && g.players.w.uni === g.players.b.uni, moves: g.chess.history(), times: g.times, last: g.chess.history({ verbose: true }).slice(-1).map(h => [h.from, h.to])[0], bot: !!g.bot, offer: g.offer, over: g.over, result: g.result, reason: g.reason });
 const send = g => ['w', 'b'].forEach(c => io.to(g.players[c].id).emit('game', { ...view(g), pre: g.pre[c] }));
 
 function arm(g) {
@@ -57,6 +74,8 @@ async function end(g, winner, reason) {
   g.clock = clocks(g);
   Object.assign(g, { over: true, result: winner, reason, offer: null });
   clearTimeout(g.timer);
+  Object.values(g.away || {}).forEach(a => clearTimeout(a.t));
+  g.away = {};
   games.delete(g.id);
   [g.players.w, g.players.b].forEach(p => last.set(p.id, g));
   Live.deleteOne({ _id: g.id }).catch(() => {});
@@ -211,6 +230,7 @@ export function attach(server) {
     const mine = () => games.get(busy.get(id));
     (async () => {
       if (!mine()) await restore(id);
+      if (mine()) back(mine(), colorOf(mine(), id));
       if (mine()) socket.emit('game', { ...view(mine()), pre: mine().pre[mine().players.w.id === id ? 'w' : 'b'] });
       else socket.emit('nogame');
     })().catch(e => console.error(e));
@@ -324,6 +344,10 @@ export function attach(server) {
         else { g.offer = c; send(g); }
       }
     });
-    socket.on('disconnect', () => { if (!io.sockets.adapter.rooms.has(id)) queue.delete(id); });
+    socket.on('disconnect', () => {
+      if (io.sockets.adapter.rooms.has(id)) return; // still connected in another tab
+      queue.delete(id);
+      if (mine()) setAway(mine(), colorOf(mine(), id));
+    });
   });
 }

@@ -60,6 +60,7 @@ export function Footer() {
       <h3>University Chess Bangladesh</h3>
       <p>Play for your campus. No gambling, no cash prizes.</p>
       <p className="social"><a href={CREATOR.facebook} target="_blank" rel="noreferrer"><Facebook size={16} /> Facebook</a><a href={CREATOR.linkedin} target="_blank" rel="noreferrer"><Linkedin size={16} /> LinkedIn</a><a href={`mailto:${CREATOR.email}`}><Mail size={16} /> Email</a></p>
+      <small>Chess pieces: <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noreferrer">Staunty by sadsnake1 (CC BY-NC-SA 4.0)</a></small>
       <small>Created by {CREATOR.name} · © {new Date().getFullYear()}</small>
     </div>
   </footer>;

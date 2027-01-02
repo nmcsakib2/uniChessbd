@@ -11,8 +11,6 @@ body:has(.match) main{padding:0 0 76px}
 .bottombar button{position:relative;display:grid;justify-items:center;gap:2px;margin:0;padding:10px 0;border:0;border-radius:0;background:none;font-size:13px}
 .bottombar span{position:absolute;top:4px;left:58%;min-width:20px;border-radius:99px;background:#e53935;color:#fff;font-size:12px}
 }
-/* soft shadow under the classic pieces */
-[data-piece] svg{filter:drop-shadow(0 2.5px 1.5px #0009)}
 /* last season's top 3: compact */
 .season-box .prev3{gap:6px;font-size:12px}.season-box .prev3 .logo,.season-box .prev3 .badge{width:32px;height:32px;min-width:32px;font-size:10px}
 /* phones: one line of moves that scrolls sideways */

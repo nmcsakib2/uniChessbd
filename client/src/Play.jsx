@@ -4,6 +4,7 @@ import { Chessboard } from 'react-chessboard';
 import { shareCard } from './Social.jsx';
 import { Zap, Flame, Hourglass, Trophy, Handshake, Ban, Flag, ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, TriangleAlert, Volume2, VolumeX, Send, ShieldCheck, MessageCircle, Menu } from 'lucide-react';
 import './port.css';
+import pieces from './pieces.jsx';
 import './mobile.css';
 import Practice from './Practice.jsx';
 import shortUni from './shortUni.js';
@@ -73,6 +74,17 @@ export default function Play({ socket, game, user, clear }) {
   const theirs = toasts.filter(t => t.game === game?.id && game.players[t.from]?.id !== user._id).length;
   useEffect(() => { if (open) setSeen(theirs); if (inbox.current) inbox.current.scrollTop = inbox.current.scrollHeight; }, [open, toasts]);
   const received = useMemo(() => Date.now(), [game]);
+  // low-time warning: 10s in bullet, 20s in blitz, 30s in rapid
+  const msLeft = c => game ? Math.max(0, game.clock[c] - (game.running && game.turn === c ? Math.max(0, now - received) : 0)) : 0;
+  const warnAt = parseInt(game?.tc) <= 1 ? 10000 : parseInt(game?.tc) <= 3 ? 20000 : 30000;
+  const mineColor = game?.players.w.id === user._id ? 'w' : 'b';
+  const lowSecs = game && !game.over && game.running && game.turn === mineColor && msLeft(mineColor) < warnAt ? Math.ceil(msLeft(mineColor) / 1000) : 0;
+  const warned = useRef('');
+  useEffect(() => {
+    if (!lowSecs) return;
+    if (warned.current !== game.id) { warned.current = game.id; sound(880, 880, 880); navigator.vibrate?.(200); }
+    else if (lowSecs <= 10) sound(880);
+  }, [lowSecs]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 100); return () => clearInterval(t); }, []);
   useEffect(() => { setPick(null); if (game) setSeeking(''); }, [game]);
   useEffect(() => () => { socket.emit('cancel'); }, [socket]);
@@ -109,10 +121,11 @@ export default function Play({ socket, game, user, clear }) {
   const me = game.players.w.id === user._id ? 'w' : 'b';
   const bar = c => {
     const p = game.players[c];
-    const ms = Math.max(0, game.clock[c] - (game.running && game.turn === c ? Math.max(0, now - received) : 0));
+    const ms = msLeft(c), low = !game.over && ms < warnAt;
+    const awayFor = !game.over && game.away?.[c] !== undefined ? Math.max(0, Math.ceil((game.away[c] - (now - received)) / 1000)) : null;
     const s = Math.floor(ms / 1000);
     return <div className={'bar' + (game.turn === c && !game.over ? ' turn' : '')}><Badge name={p.uni} /><div><b><Name u={p.username} />{p.username === 'Sakib' && <span className="admin"><ShieldCheck size={14} /> Admin</span>}</b> ({p.rating})<small>{p.uni}</small></div>
-      <time>{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}{ms < 10000 && '.' + Math.floor(ms % 1000 / 100)}</time></div>;
+      {awayFor !== null && <em className="away" role="status">Disconnected: resigns in {awayFor}s</em>}<time className={low ? 'low' : ''}>{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}{ms < 10000 && '.' + Math.floor(ms % 1000 / 100)}</time></div>;
   };
   const chess = new Chess(game.fen), mineNow = !game.over && game.turn === me;
   const pre = game.pre || [], ghost = new Chess(game.fen);
@@ -170,7 +183,7 @@ export default function Play({ socket, game, user, clear }) {
     <div className="game">
     {game.same && !game.over && <p className="note"><TriangleAlert size={16} /> You’re both from {user.university}. This game changes ratings but gives no university points.</p>}
     {bar(me === 'w' ? 'b' : 'w')}
-    <Chessboard position={viewing ? past.fen() : ghost.fen()} onPieceDrop={drop} onPieceDragBegin={(piece, sq) => mineNow && setPick(sq)} onPieceDragEnd={() => setPick(null)} onSquareClick={click} onSquareRightClick={() => { setPick(null); socket.emit('premove', null); }} customSquareStyles={viewing ? {} : styles} customBoardStyle={{ borderRadius: 10, boxShadow: '0 20px 50px #0009' }} boardOrientation={me === 'w' ? 'white' : 'black'} customDarkSquareStyle={{ backgroundColor: '#2f7d62' }} customLightSquareStyle={{ backgroundColor: '#f3ecd6' }} />
+    <Chessboard position={viewing ? past.fen() : ghost.fen()} customPieces={pieces} onPieceDrop={drop} onPieceDragBegin={(piece, sq) => mineNow && setPick(sq)} onPieceDragEnd={() => setPick(null)} onSquareClick={click} onSquareRightClick={() => { setPick(null); socket.emit('premove', null); }} customSquareStyles={viewing ? {} : styles} customBoardStyle={{ borderRadius: 10, boxShadow: '0 20px 50px #0009' }} boardOrientation={me === 'w' ? 'white' : 'black'} customDarkSquareStyle={{ backgroundColor: '#2f7d62' }} customLightSquareStyle={{ backgroundColor: '#f3ecd6' }} />
     {bar(me)}
     {pre.length > 0 && <button onClick={() => socket.emit('premove', null)}>Cancel {pre.length} premove(s)</button>}
     {intro && game.ply === 0 && <div className="intro" onClick={() => setIntro(false)}>{['w', 'b'].map(c => <div key={c} className={c}><Badge name={game.players[c].uni} /><h2><Name u={game.players[c].username} /></h2><p>{game.players[c].uni}</p><b>{game.players[c].rating}</b></div>)}<span>VS</span></div>}
